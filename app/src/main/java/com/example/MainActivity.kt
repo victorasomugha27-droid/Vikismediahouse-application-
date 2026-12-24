@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -73,14 +74,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import coil.Coil
+import coil.ImageLoader
 import com.example.auth.signOutUser
 import com.example.data.BrandCatalog
 import com.example.data.MediaType
 import com.example.data.NewsroomClient
 import com.example.data.UiState
 import com.example.data.VikisRepository
+import com.example.media.AudioPlayerController
 import com.example.ui.VikisViewModel
 import com.example.ui.components.BrandEmblem
+import com.example.ui.components.MiniAudioPlayerBar
+import okhttp3.OkHttpClient
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AudioHubScreen
 import com.example.ui.screens.AuthScreen
@@ -134,6 +140,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header("User-Agent", "VikisMediaHouseApp/2.0 (https://vikis-media-house-2cf.pages.dev)")
+                    .build()
+                chain.proceed(req)
+            }
+            .build()
+        Coil.setImageLoader(
+            ImageLoader.Builder(applicationContext)
+                .okHttpClient(okHttp)
+                .build()
+        )
         setContent {
             VikisMediaTheme {
                 VikisMediaRoot()
@@ -207,6 +226,12 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val enquiries = (enquiriesState as? UiState.Success)?.data.orEmpty()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val unreadCount = remember(notifications) { notifications.count { !it.read } }
+
+    val audioController = remember(context) { AudioPlayerController(context) }
+    DisposableEffect(audioController) {
+        onDispose { audioController.release() }
+    }
+    val audioState by audioController.state.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -317,32 +342,43 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                 )
             },
             bottomBar = {
-                if (!useNavRail) {
-                    NavigationBar(
-                        windowInsets = WindowInsets.navigationBars,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        tonalElevation = 3.dp
-                    ) {
-                        topLevelDestinations.forEach { dest ->
-                            val selected = currentRoute == dest.route ||
-                                (dest.route == AppRoutes.AUDIO_MUSIC && currentRoute == AppRoutes.AUDIO_RADIO)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(dest.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = { Text(dest.label, maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = ForestGreenDeep,
-                                    selectedTextColor = ForestGreen,
-                                    indicatorColor = WarmGold
-                                ),
-                                modifier = Modifier.testTag("nav_bottom_${dest.route}")
-                            )
+                Column {
+                    if (audioState.currentTrack != null && currentRoute != AppRoutes.AUDIO_MUSIC) {
+                        MiniAudioPlayerBar(
+                            audioState = audioState,
+                            onTogglePlayPause = { audioController.togglePlayPause() },
+                            onNext = { audioController.playNext() },
+                            onClose = { audioController.stop() },
+                            onOpenPlayer = { navigateTopLevel(AppRoutes.AUDIO_MUSIC) }
+                        )
+                    }
+                    if (!useNavRail) {
+                        NavigationBar(
+                            windowInsets = WindowInsets.navigationBars,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            tonalElevation = 3.dp
+                        ) {
+                            topLevelDestinations.forEach { dest ->
+                                val selected = currentRoute == dest.route ||
+                                    (dest.route == AppRoutes.AUDIO_MUSIC && currentRoute == AppRoutes.AUDIO_RADIO)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTopLevel(dest.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = { Text(dest.label, maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = ForestGreenDeep,
+                                        selectedTextColor = ForestGreen,
+                                        indicatorColor = WarmGold
+                                    ),
+                                    modifier = Modifier.testTag("nav_bottom_${dest.route}")
+                                )
+                            }
                         }
                     }
                 }
@@ -422,6 +458,12 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                 AudioHubScreen(
                                     initialTab = 0,
                                     bookmarks = bookmarks,
+                                    audioState = audioState,
+                                    onPlayTrack = { track, queue -> audioController.playTrack(track, queue) },
+                                    onTogglePlayPause = { audioController.togglePlayPause() },
+                                    onNextTrack = { audioController.playNext() },
+                                    onPreviousTrack = { audioController.playPrevious() },
+                                    onSeekTo = { audioController.seekTo(it) },
                                     onToggleBookmark = { item, saved ->
                                         viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
                                     }
@@ -431,6 +473,12 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                 AudioHubScreen(
                                     initialTab = 1,
                                     bookmarks = bookmarks,
+                                    audioState = audioState,
+                                    onPlayTrack = { track, queue -> audioController.playTrack(track, queue) },
+                                    onTogglePlayPause = { audioController.togglePlayPause() },
+                                    onNextTrack = { audioController.playNext() },
+                                    onPreviousTrack = { audioController.playPrevious() },
+                                    onSeekTo = { audioController.seekTo(it) },
                                     onToggleBookmark = { item, saved ->
                                         viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
                                     }

@@ -12,58 +12,63 @@ object BrandCatalog {
 
     val homeUpdates: List<HomeUpdateItem> = listOf(
         HomeUpdateItem(
-            id = "upd_abia_court",
+            id = "upd_abia_otti",
             sectionLabel = "Abia State",
-            title = "Umuahia Launches 172-Unit Estate & High Court Complex",
-            summary = "New residential apartments and a 16-hall judicial building begin construction on Finbarrs Road.",
-            imageResId = R.drawable.img_court_building,
+            title = "Gov. Alex Otti Signs ₦1.2T Budget & Flags Off High Court",
+            summary = "Residential housing, judicial expansion, and civil service pay updates from Umuahia.",
+            imageResId = R.drawable.img_abia_newsroom,
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/9/9a/Alex_otti.jpg",
             dateLabel = "Umuahia",
             targetSection = "news"
         ),
         HomeUpdateItem(
-            id = "upd_ent_flytime",
+            id = "upd_wizkid_10b",
             sectionLabel = "Entertainment",
-            title = "Davido & Burna Boy Share Stage at Flytime Fest",
-            summary = "Surprise Lagos reunion highlights a landmark year alongside Wizkid’s 10 billion Spotify milestone.",
-            imageResId = R.drawable.img_concert_crowd,
-            dateLabel = "Lagos",
-            targetSection = "news"
-        ),
-        HomeUpdateItem(
-            id = "upd_spt_eagles",
-            sectionLabel = "Sports",
-            title = "Super Eagles Prep for 2027 AFCON Qualifiers",
-            summary = "Full coverage across Nigerian football, CAF Awards in Lagos, and European club form.",
-            imageResId = R.drawable.img_sports_arena,
-            dateLabel = "Football",
+            title = "Wizkid Passes 10B Spotify Streams & Official Videos",
+            summary = "Watch Essence, City Boys, UNAVAILABLE, Lonely At The Top & Rush right in-app.",
+            imageResId = R.drawable.img_afrobeats_stage,
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Artworks-UWHjOik17qMFy0Sb-64tibA-t500x500.jpg/330px-Artworks-UWHjOik17qMFy0Sb-64tibA-t500x500.jpg",
+            dateLabel = "Music",
             targetSection = "movies"
         ),
         HomeUpdateItem(
-            id = "upd_music_drop",
-            sectionLabel = "Music Lounge",
-            title = "24 Curated Tracks Across Six Listening Rooms",
-            summary = "Afrobeats, Highlife, Gospel, Jazz, Acoustic, and Indie programming lined up for every hour.",
-            imageResId = R.drawable.img_afrobeats_stage,
-            dateLabel = "Music",
-            targetSection = "music"
-        ),
-        HomeUpdateItem(
-            id = "upd_world_climate",
-            sectionLabel = "World",
-            title = "High Seas Treaty & COP31 Global Climate Briefing",
-            summary = "Science, ocean conservation, and global technology diplomacy reports rewritten in full.",
-            imageResId = R.drawable.img_climate_earth,
-            dateLabel = "Global",
+            id = "upd_apc_tinubu",
+            sectionLabel = "Nigeria Politics",
+            title = "APC, PDP & Labour Party 2027 Alignments",
+            summary = "Read full coverage on Tinubu, Atiku, Peter Obi, and Abia coalition debates.",
+            imageResId = R.drawable.img_news_desk,
+            imageUrl = "https://upload.wikimedia.org/wikipedia/en/2/23/All_Progressives_Congress_logo.png",
+            imageIsLogo = true,
+            dateLabel = "Politics",
             targetSection = "news"
         ),
         HomeUpdateItem(
-            id = "upd_aba_market",
-            sectionLabel = "Marketplace",
-            title = "22 Local Business & Media Service Listings",
-            summary = "Direct WhatsApp booking for sponsorships, filming, Aba leather supply, and solar partners.",
-            imageResId = R.drawable.img_market_textile,
-            dateLabel = "Commerce",
-            targetSection = "marketplace"
+            id = "upd_free_audio",
+            sectionLabel = "Free Audio Player",
+            title = "18 Free Audio Streams Ready to Play Now",
+            summary = "Listen to Radio Paradise live or 17 full-length free instrumental tracks in the app.",
+            imageResId = R.drawable.img_music_lounge,
+            dateLabel = "Audio",
+            targetSection = "music"
+        ),
+        HomeUpdateItem(
+            id = "upd_hakimi_caf",
+            sectionLabel = "Sports",
+            title = "CAF Awards in Lagos: Hakimi & Sadio Mané",
+            summary = "Super Eagles, Osimhen, Super Falcons Adidas era, and Lazio Supercoppa highlights.",
+            imageResId = R.drawable.img_sports_arena,
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Achraf_Hakimi_Morocco_v_Norway_7_June_2026-32.jpg/330px-Achraf_Hakimi_Morocco_v_Norway_7_June_2026-32.jpg",
+            dateLabel = "Football",
+            targetSection = "news"
+        ),
+        HomeUpdateItem(
+            id = "upd_channels_live",
+            sectionLabel = "Live YouTube TV",
+            title = "Watch Channels TV, Al Jazeera & DW News Live",
+            summary = "Real embedded live news broadcasts and Chillhop music stream inside Viki’s TV.",
+            imageResId = R.drawable.img_hero_studio,
+            dateLabel = "TV",
+            targetSection = "tv"
         )
     )
 

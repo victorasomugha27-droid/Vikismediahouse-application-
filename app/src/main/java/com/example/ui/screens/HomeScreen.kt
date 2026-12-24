@@ -58,6 +58,7 @@ import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.MembershipPromoCard
+import com.example.ui.components.SmartEditorialImage
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.Ivory
@@ -215,13 +216,14 @@ fun HomeScreen(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column {
-                                Image(
-                                    painter = painterResource(id = upd.imageResId),
+                                SmartEditorialImage(
+                                    imageUrl = upd.imageUrl,
+                                    fallbackResId = upd.imageResId,
                                     contentDescription = upd.title,
-                                    contentScale = ContentScale.Crop,
+                                    isLogo = upd.imageIsLogo,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(142.dp)
+                                        .height(152.dp)
                                 )
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(

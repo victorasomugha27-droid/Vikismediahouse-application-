@@ -92,29 +92,13 @@ fun BrandEmblem(
         color = ForestGreen,
         border = BorderStroke(1.5.dp, WarmGold)
     ) {
-        SubcomposeAsyncImage(
-            model = BrandCatalog.LOGO_URL,
-            contentDescription = "Viki's Media House emblem",
+        Image(
+            painter = painterResource(id = R.drawable.ic_vikis_logo),
+            contentDescription = "Viki's Media House logo",
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape),
-            loading = {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_launcher_art),
-                    contentDescription = "Viki's Media House emblem",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            },
-            error = {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_launcher_art),
-                    contentDescription = "Viki's Media House emblem",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+                .clip(CircleShape)
         )
     }
 }
@@ -257,11 +241,12 @@ fun ChannelDirectoryCard(
                 .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (item.imageResId != null) {
-                Image(
-                    painter = painterResource(id = item.imageResId),
+            if (item.imageResId != null || !item.imageUrl.isNullOrBlank()) {
+                SmartEditorialImage(
+                    imageUrl = item.imageUrl,
+                    fallbackResId = item.imageResId,
                     contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
+                    isLogo = item.imageIsLogo,
                     modifier = Modifier
                         .size(64.dp)
                         .clip(RoundedCornerShape(10.dp))

@@ -130,10 +130,14 @@ data class MediaChannelItem(
     val subtitle: String,
     val scheduleOrTag: String,
     val category: String,
-    val streamUrl: String? = null, // Always null until verified legal stream is configured
+    val streamUrl: String? = null,
     val imageResId: Int? = null,
+    val imageUrl: String? = null,
+    val imageIsLogo: Boolean = false,
     val durationOrSlot: String? = null,
-    val badge: String? = null
+    val badge: String? = null,
+    val youtubeVideoId: String? = null,
+    val youtubeChannelUrl: String? = null
 )
 
 data class TvScheduleItem(
@@ -153,7 +157,10 @@ data class SongUpdateItem(
     val duration: String,
     val releaseLabel: String,
     val mood: String,
-    val imageResId: Int
+    val imageResId: Int,
+    val imageUrl: String? = null,
+    val audioUrl: String? = null,
+    val youtubeVideoId: String? = null
 )
 
 data class MarketplaceOffering(
@@ -183,6 +190,8 @@ data class HomeUpdateItem(
     val title: String,
     val summary: String,
     val imageResId: Int,
+    val imageUrl: String? = null,
+    val imageIsLogo: Boolean = false,
     val dateLabel: String,
     val targetSection: String
 )
@@ -196,6 +205,8 @@ data class NewsroomArticle(
     val sourceName: String = "",
     val sourceUrl: String,
     val imageResId: Int? = null,
+    val imageUrl: String? = null,
+    val imageIsLogo: Boolean = false,
     val publishedLabel: String = "",
     val readTime: String = "",
     val isEditorialPreview: Boolean = false

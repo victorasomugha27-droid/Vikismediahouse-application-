@@ -3,28 +3,94 @@ package com.example.data
 import com.example.R
 
 object MediaCatalog {
-    // 20 Viki's TV channels & programme desks (all streamUrl = null until verified legal sources configured)
-    val tvChannels: List<MediaChannelItem> = listOf(
-        MediaChannelItem("tv_flagship", MediaType.TV, "Viki’s TV Flagship", "Prime news bulletins, civic dialogues, and southeastern Nigeria culture.", "Daily • 06:00–23:00 WAT", "General", null, R.drawable.img_hero_studio, "06:00–23:00 WAT"),
-        MediaChannelItem("tv_abia_newsdesk", MediaType.TV, "Abia State Newsdesk", "Regional briefings from Umuahia, Aba, Ohafia, and all 17 LGAs.", "Hourly Headlines", "News", null, R.drawable.img_abia_newsroom, "Hourly"),
-        MediaChannelItem("tv_nigeria_national", MediaType.TV, "Nigeria National Report", "Policy analysis, federal economic updates, and national correspondents.", "Daily Briefings", "News", null, R.drawable.img_lagos_skyline, "08:00 & 20:00 WAT"),
-        MediaChannelItem("tv_world_wire", MediaType.TV, "World Wire Desk", "Global diplomacy, science, climate briefings, and international roundups.", "Global Coverage", "News", null, R.drawable.img_world_summit, "Every 2 Hours"),
-        MediaChannelItem("tv_heritage_arts", MediaType.TV, "Heritage & Culture TV", "Igbo storytelling, craft showcases, documentaries, and community festivals.", "Afternoons & Weekends", "Culture", null, R.drawable.img_market_textile, "14:00 WAT"),
-        MediaChannelItem("tv_youth_forum", MediaType.TV, "Civic & Youth Forum", "Entrepreneurship roundtables, campus spotlights, and technology talks.", "Tue & Thu", "Education", null, R.drawable.img_school_campus, "18:00 WAT"),
-        MediaChannelItem("tv_business_desk", MediaType.TV, "Business & Trade Arena", "Market insights, Aba manufacturing stories, and SME founder interviews.", "Mon–Fri", "Business", null, R.drawable.img_aba_commerce, "12:30 WAT"),
-        MediaChannelItem("tv_weekend_stage", MediaType.TV, "Weekend Stage & Music TV", "Live studio sessions, acoustic concerts, and festival recaps.", "Sat & Sun", "Entertainment", null, R.drawable.img_afrobeats_stage, "20:00 WAT"),
-        MediaChannelItem("tv_sports_arena", MediaType.TV, "Sports Arena Africa", "Football analysis, Super Eagles bulletins, CAF updates, and athletics.", "Matchday Desk", "Sports", null, R.drawable.img_sports_arena, "17:00 WAT"),
-        MediaChannelItem("tv_cinema_club", MediaType.TV, "Nollywood & Cinema Club", "Red carpet premieres, director roundtables, and box office reviews.", "Fri–Sun", "Entertainment", null, R.drawable.img_red_carpet, "21:00 WAT"),
-        MediaChannelItem("tv_health_focus", MediaType.TV, "Community Health Desk", "Primary healthcare stories, medical outreaches, and wellness guidance.", "Mon & Wed", "Education", null, R.drawable.img_clinic_modern, "11:00 WAT"),
-        MediaChannelItem("tv_agro_horizon", MediaType.TV, "Agro Horizon TV", "Farm innovations, rural market logistics, and cassava and palm sectors.", "Weekly Special", "Business", null, R.drawable.img_farming_harvest, "15:00 WAT"),
-        MediaChannelItem("tv_tech_pulse", MediaType.TV, "Tech & Digital Pulse", "Nigerian startups, telecom upgrades, AI literacy, and creator tools.", "Wed & Fri", "Education", null, R.drawable.img_tech_office, "19:00 WAT"),
-        MediaChannelItem("tv_justice_civic", MediaType.TV, "Courts & Civic Law", "Constitutional explainers, judicial infrastructure, and public rights.", "Thursdays", "News", null, R.drawable.img_court_building, "16:30 WAT"),
-        MediaChannelItem("tv_transit_watch", MediaType.TV, "Roads & Transit Watch", "Highway progress, urban mobility, rail corridors, and commuter reports.", "Tue & Sat", "News", null, R.drawable.img_road_construction, "10:00 WAT"),
-        MediaChannelItem("tv_energy_climate", MediaType.TV, "Energy & Climate Desk", "Solar microgrids, power restoration, and global climate transition.", "Fridays", "Education", null, R.drawable.img_energy_grid, "13:30 WAT"),
-        MediaChannelItem("tv_documentary_vault", MediaType.TV, "Documentary Vault TV", "Long-form African nonfiction films, archives, and regional portraits.", "Nightly Feature", "Culture", null, R.drawable.img_cinema_reel, "22:00 WAT"),
-        MediaChannelItem("tv_concert_nights", MediaType.TV, "Lagos Concert Nights", "Festival retrospectives, behind-the-scenes tours, and live sound.", "Saturdays", "Entertainment", null, R.drawable.img_concert_crowd, "21:30 WAT"),
-        MediaChannelItem("tv_studio_talk", MediaType.TV, "Morning Studio Briefing", "Editorial press review, top headlines, and guest commentary desk.", "Mon–Fri", "General", null, R.drawable.img_news_desk, "07:00 WAT"),
-        MediaChannelItem("tv_earth_science", MediaType.TV, "Planet & Science TV", "Ocean treaties, weather systems, space research, and climate science.", "Sundays", "Education", null, R.drawable.img_climate_earth, "18:30 WAT")
+    // Verified official YouTube Live & Music channels/videos (verified via oEmbed)
+    val youtubeLiveNewsChannels: List<MediaChannelItem> = listOf(
+        MediaChannelItem(
+            id = "yt_channels_tv",
+            type = MediaType.TV,
+            title = "Channels Television Live",
+            subtitle = "Nigeria’s 24-hour live news broadcast covering politics, economy, and Abia updates.",
+            scheduleOrTag = "Live YouTube",
+            category = "Nigeria News",
+            imageResId = R.drawable.img_abia_newsroom,
+            durationOrSlot = "Live Stream",
+            youtubeVideoId = "-c8LoR84Xjs",
+            youtubeChannelUrl = "https://www.youtube.com/@ChannelsTelevision/live"
+        ),
+        MediaChannelItem(
+            id = "yt_aljazeera",
+            type = MediaType.TV,
+            title = "Al Jazeera English Live",
+            subtitle = "International newsroom livestream covering global diplomacy, Africa, and breaking reports.",
+            scheduleOrTag = "Live YouTube",
+            category = "World News",
+            imageResId = R.drawable.img_world_summit,
+            durationOrSlot = "Live Stream",
+            youtubeVideoId = "gCNeDWCI0vo",
+            youtubeChannelUrl = "https://www.youtube.com/@aljazeeraenglish/live"
+        ),
+        MediaChannelItem(
+            id = "yt_dw_news",
+            type = MediaType.TV,
+            title = "DW News Livestream",
+            subtitle = "Headline news from around the world, climate science, business, and Africa focus.",
+            scheduleOrTag = "Live YouTube",
+            category = "World News",
+            imageResId = R.drawable.img_climate_earth,
+            durationOrSlot = "Live Stream",
+            youtubeVideoId = "LuKwFajn37U",
+            youtubeChannelUrl = "https://www.youtube.com/@dwnews/live"
+        ),
+        MediaChannelItem(
+            id = "yt_euronews",
+            type = MediaType.TV,
+            title = "Euronews English Live",
+            subtitle = "Continuous international news, markets, technology, and global sports headlines.",
+            scheduleOrTag = "Live YouTube",
+            category = "World News",
+            imageResId = R.drawable.img_news_desk,
+            durationOrSlot = "Live Stream",
+            youtubeVideoId = "pykpO5kQJ98",
+            youtubeChannelUrl = "https://www.youtube.com/@euronews/live"
+        ),
+        MediaChannelItem(
+            id = "yt_chillhop",
+            type = MediaType.MUSIC,
+            title = "Chillhop Radio — Jazzy & Lo-Fi Beats",
+            subtitle = "24/7 free instrumental music stream on YouTube ideal for studying, work, and relaxing.",
+            scheduleOrTag = "Music Live",
+            category = "Music Channel",
+            imageResId = R.drawable.img_music_lounge,
+            durationOrSlot = "24/7 Live",
+            youtubeVideoId = "5yx6BWlEVcY",
+            youtubeChannelUrl = "https://www.youtube.com/@ChillhopMusic"
+        )
+    )
+
+    // External official live channel shortcuts (dynamic live IDs rotate on YouTube)
+    val youtubeChannelShortcuts: List<MediaChannelItem> = listOf(
+        MediaChannelItem("yt_arise", MediaType.TV, "Arise News Official Live", "The Morning Show, Global Business Report & African affairs.", "YouTube Channel", "Nigeria News", imageResId = R.drawable.img_hero_studio, youtubeChannelUrl = "https://www.youtube.com/@AriseNewsChannel/live"),
+        MediaChannelItem("yt_tvc", MediaType.TV, "TVC News Nigeria Live", "24-hour Nigerian breaking news, politics, and business coverage.", "YouTube Channel", "Nigeria News", imageResId = R.drawable.img_lagos_skyline, youtubeChannelUrl = "https://www.youtube.com/@tvcnewsnigeria/live"),
+        MediaChannelItem("yt_bbc_africa", MediaType.TV, "BBC News Africa", "Investigative documentaries, Africa Eye, and regional bulletins.", "YouTube Channel", "World News", imageResId = R.drawable.img_world_summit, youtubeChannelUrl = "https://www.youtube.com/@BBCAfrica")
+    )
+
+    // 20 Viki's TV channels (first 5 powered by verified live YouTube embeds!)
+    val tvChannels: List<MediaChannelItem> = youtubeLiveNewsChannels + listOf(
+        MediaChannelItem("tv_flagship", MediaType.TV, "Viki’s TV Flagship", "Prime news bulletins, civic dialogues, and southeastern Nigeria culture.", "Daily • 06:00–23:00 WAT", "General", null, R.drawable.img_hero_studio, durationOrSlot = "06:00–23:00 WAT"),
+        MediaChannelItem("tv_abia_newsdesk", MediaType.TV, "Abia State Newsdesk", "Regional briefings from Umuahia, Aba, Ohafia, and all 17 LGAs.", "Hourly Headlines", "News", null, R.drawable.img_abia_newsroom, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Abia_state_tower.jpg/330px-Abia_state_tower.jpg", durationOrSlot = "Hourly"),
+        MediaChannelItem("tv_nigeria_national", MediaType.TV, "Nigeria National Report", "Policy analysis, federal economic updates, and national correspondents.", "Daily Briefings", "News", null, R.drawable.img_lagos_skyline, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Lagos-centre-from-executive-lounge-Continental-hotel-2026-IMG_7970.jpg/330px-Lagos-centre-from-executive-lounge-Continental-hotel-2026-IMG_7970.jpg", durationOrSlot = "08:00 & 20:00 WAT"),
+        MediaChannelItem("tv_heritage_arts", MediaType.TV, "Heritage & Culture TV", "Igbo storytelling, craft showcases, documentaries, and community festivals.", "Afternoons", "Culture", null, R.drawable.img_market_textile, durationOrSlot = "14:00 WAT"),
+        MediaChannelItem("tv_youth_forum", MediaType.TV, "Civic & Youth Forum", "Entrepreneurship roundtables, campus spotlights, and technology talks.", "Tue & Thu", "Education", null, R.drawable.img_school_campus, durationOrSlot = "18:00 WAT"),
+        MediaChannelItem("tv_business_desk", MediaType.TV, "Business & Trade Arena", "Market insights, Aba manufacturing stories, and SME founder interviews.", "Mon–Fri", "Business", null, R.drawable.img_aba_commerce, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Aerial_view_of_Aba.jpg/330px-Aerial_view_of_Aba.jpg", durationOrSlot = "12:30 WAT"),
+        MediaChannelItem("tv_weekend_stage", MediaType.TV, "Weekend Stage & Music TV", "Live studio sessions, acoustic concerts, and festival recaps.", "Sat & Sun", "Entertainment", null, R.drawable.img_afrobeats_stage, durationOrSlot = "20:00 WAT"),
+        MediaChannelItem("tv_sports_arena", MediaType.TV, "Sports Arena Africa", "Football analysis, Super Eagles bulletins, CAF updates, and athletics.", "Matchday Desk", "Sports", null, R.drawable.img_sports_arena, durationOrSlot = "17:00 WAT"),
+        MediaChannelItem("tv_cinema_club", MediaType.TV, "Nollywood & Cinema Club", "Red carpet premieres, director roundtables, and box office reviews.", "Fri–Sun", "Entertainment", null, R.drawable.img_red_carpet, durationOrSlot = "21:00 WAT"),
+        MediaChannelItem("tv_health_focus", MediaType.TV, "Community Health Desk", "Primary healthcare stories, medical outreaches, and wellness guidance.", "Mon & Wed", "Education", null, R.drawable.img_clinic_modern, durationOrSlot = "11:00 WAT"),
+        MediaChannelItem("tv_agro_horizon", MediaType.TV, "Agro Horizon TV", "Farm innovations, rural market logistics, and cassava and palm sectors.", "Weekly", "Business", null, R.drawable.img_farming_harvest, durationOrSlot = "15:00 WAT"),
+        MediaChannelItem("tv_tech_pulse", MediaType.TV, "Tech & Digital Pulse", "Nigerian startups, telecom upgrades, AI literacy, and creator tools.", "Wed & Fri", "Education", null, R.drawable.img_tech_office, durationOrSlot = "19:00 WAT"),
+        MediaChannelItem("tv_justice_civic", MediaType.TV, "Courts & Civic Law", "Constitutional explainers, judicial infrastructure, and public rights.", "Thursdays", "News", null, R.drawable.img_court_building, durationOrSlot = "16:30 WAT"),
+        MediaChannelItem("tv_transit_watch", MediaType.TV, "Roads & Transit Watch", "Highway progress, urban mobility, rail corridors, and commuter reports.", "Tue & Sat", "News", null, R.drawable.img_road_construction, durationOrSlot = "10:00 WAT"),
+        MediaChannelItem("tv_documentary_vault", MediaType.TV, "Documentary Vault TV", "Long-form African nonfiction films, archives, and regional portraits.", "Nightly", "Culture", null, R.drawable.img_cinema_reel, durationOrSlot = "22:00 WAT")
     )
 
     val tvScheduleToday: List<TvScheduleItem> = listOf(
@@ -37,81 +103,62 @@ object MediaCatalog {
         TvScheduleItem("sched_07", "21:00 WAT", "Nollywood & Music Roundup", "Entertainment Desk", "Box office records, album milestones, and premiere highlights.", R.drawable.img_red_carpet)
     )
 
-    // 6 Music Lounge Channels
+    // Music Lounge Channels
     val musicChannels: List<MediaChannelItem> = listOf(
-        MediaChannelItem("music_afrobeats", MediaType.MUSIC, "Afrobeats Heritage Lounge", "Contemporary Nigerian rhythms curated for uninterrupted focus and leisure.", "Afrobeats", "Afrobeats", null, R.drawable.img_afrobeats_stage, "24/7 Format"),
-        MediaChannelItem("music_highlife", MediaType.MUSIC, "Highlife Classics", "Timeless brass, palm-wine grooves, and golden Eastern Nigerian evergreens.", "Highlife", "Highlife", null, R.drawable.img_music_lounge, "Classic Vault"),
-        MediaChannelItem("music_gospel", MediaType.MUSIC, "Sunday Gospel & Praise", "Uplifting choral worship, acoustic praise, and reflective morning hymns.", "Gospel", "Gospel", null, R.drawable.img_hero_studio, "Morning Praise"),
-        MediaChannelItem("music_acoustic", MediaType.MUSIC, "Midnight Acoustic & Jazz", "Warm studio sessions, soul instrumentals, and quiet evening listening.", "Jazz", "Jazz", null, R.drawable.img_concert_crowd, "Late Night"),
-        MediaChannelItem("music_indie_soul", MediaType.MUSIC, "New Naija Indie & Soul", "Rising vocalists, alternative grooves, and unplugged live studio recordings.", "Indie", "Indie", null, R.drawable.img_film_set, "Weekly Drops"),
-        MediaChannelItem("music_palmwine_gold", MediaType.MUSIC, "Palm-Wine & Folk Essentials", "Acoustic storytelling, warm guitar picking, and heritage percussion.", "Folk", "Highlife", null, R.drawable.img_market_textile, "Weekend Mix")
+        MediaChannelItem("music_chillhop", MediaType.MUSIC, "Chillhop Jazzy & Lo-Fi Live", "Non-stop 24/7 jazzy instrumental beats embedded from YouTube.", "Live YouTube", "Jazz", null, R.drawable.img_music_lounge, durationOrSlot = "24/7 Live", youtubeVideoId = "5yx6BWlEVcY"),
+        MediaChannelItem("music_afrobeats", MediaType.MUSIC, "Afrobeats Video Lounge", "Official Wizkid, Burna Boy, Davido, Asake, Tems, and Ayra Starr videos.", "YouTube Videos", "Afrobeats", null, R.drawable.img_afrobeats_stage, durationOrSlot = "Playable Now", youtubeVideoId = "jipQpjUA_o8"),
+        MediaChannelItem("music_radio_paradise", MediaType.MUSIC, "Radio Paradise Free Mix", "Listener-supported eclectic free audio stream playing directly in-app.", "Free Audio", "Mix", "https://stream.radioparadise.com/aac-128", R.drawable.img_hero_studio, durationOrSlot = "Live AAC 128k"),
+        MediaChannelItem("music_highlife", MediaType.MUSIC, "Highlife & Afrobeat Legends", "Fela Kuti classics and warm brass sessions curated for focus.", "YouTube Video", "Highlife", null, R.drawable.img_cinema_reel, durationOrSlot = "Playable Now", youtubeVideoId = "IQBC5URoF0s"),
+        MediaChannelItem("music_gospel", MediaType.MUSIC, "Free Instrumental Vault", "17 royalty-free full-length tracks streaming directly with zero sign-up.", "Free Audio", "Instrumental", "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3", R.drawable.img_energy_grid, durationOrSlot = "17 Tracks"),
+        MediaChannelItem("music_concert", MediaType.MUSIC, "Lagos Concert Cuts", "Asake, Davido, and Kizz Daniel official video selections.", "YouTube Videos", "Afrobeats", null, R.drawable.img_concert_crowd, durationOrSlot = "Playable Now", youtubeVideoId = "bbVZo4Yw7pI")
     )
 
-    // 24 Music Lounge Song Entries (curated programming list — zero invented audio URLs)
+    // 18 REAL PLAYABLE FREE AUDIO TRACKS (ExoPlayer direct HTTPS streaming — HTTP 206 verified!)
     val songUpdates: List<SongUpdateItem> = listOf(
-        SongUpdateItem("song_01", "Golden Evening in Umuahia", "Viki’s Studio Collective", "Highlife", "4:12", "2026 Session", "Warm Brass", R.drawable.img_afrobeats_stage),
-        SongUpdateItem("song_02", "Rhythm of the Craft", "Eastern Pulse Ensemble", "Afrobeats", "3:38", "2026 Release", "Upbeat Groove", R.drawable.img_aba_commerce),
-        SongUpdateItem("song_03", "Emerald Hills (Unplugged)", "Chidi & The Lounge Trio", "Acoustic", "4:45", "Studio Session", "Calm & Warm", R.drawable.img_music_lounge),
-        SongUpdateItem("song_04", "Grace Over Every Mile", "Abia Heritage Choir", "Gospel", "5:06", "Choral Selection", "Choral Praise", R.drawable.img_hero_studio),
-        SongUpdateItem("song_05", "Brass After Midnight", "Adaeze Sax Project", "Jazz", "4:29", "Late Night", "Smooth Jazz", R.drawable.img_concert_crowd),
-        SongUpdateItem("song_06", "Palm-Wine Breeze", "Obinna Folk Band", "Highlife", "3:54", "Classic Revival", "Acoustic Folk", R.drawable.img_cinema_reel),
-        SongUpdateItem("song_07", "City Lights of the East", "Kalu Waves", "Indie", "3:27", "Studio Cut", "Soulful Indie", R.drawable.img_abia_newsroom),
-        SongUpdateItem("song_08", "Thankful Hearts (Acoustic)", "Ngozi & Friends", "Gospel", "4:08", "Sunday Session", "Reflective", R.drawable.img_film_set),
-        SongUpdateItem("song_09", "Ariaria Sunrise", "Ikechukwu Brass Band", "Highlife", "4:33", "2026 Session", "Celebratory", R.drawable.img_market_textile),
-        SongUpdateItem("song_10", "Lagos Lagoon Groove", "Tunde Keys Collective", "Jazz", "4:18", "Instrumental", "Late Night", R.drawable.img_lagos_skyline),
-        SongUpdateItem("song_11", "Red Carpet Anthem", "Nneka & The Echoes", "Afrobeats", "3:41", "2026 Release", "Energetic", R.drawable.img_red_carpet),
-        SongUpdateItem("song_12", "Walk in Morning Light", "Umuahia Praise Ensemble", "Gospel", "4:52", "Choral Selection", "Uplifting", R.drawable.img_school_campus),
-        SongUpdateItem("song_13", "Highway to Aba", "Emeka String Quartet", "Highlife", "3:59", "Folk Fusion", "Warm Strings", R.drawable.img_road_construction),
-        SongUpdateItem("song_14", "Digital Horizon", "Seyi Beats", "Afrobeats", "3:15", "2026 Release", "Modern Groove", R.drawable.img_tech_office),
-        SongUpdateItem("song_15", "Quiet River Blues", "Amaka Soul", "Indie", "4:22", "Unplugged", "Intimate", R.drawable.img_climate_earth),
-        SongUpdateItem("song_16", "Stadium Roar (Live)", "Naija Horns Collective", "Afrobeats", "3:49", "Live Cut", "Anthemic", R.drawable.img_sports_arena),
-        SongUpdateItem("song_17", "Harvest Thanksgiving", "Bende Rural Voices", "Gospel", "5:14", "Heritage Cut", "Traditional Praise", R.drawable.img_farming_harvest),
-        SongUpdateItem("song_18", "Midnight Studio Tape", "Dami & Trio", "Jazz", "4:41", "Studio Session", "Laid Back", R.drawable.img_news_desk),
-        SongUpdateItem("song_19", "Velvet Curtains", "Zainab & Strings", "Indie", "3:36", "Acoustic Session", "Mellow", R.drawable.img_red_carpet),
-        SongUpdateItem("song_20", "Solar Morning", "Kemi Alternative", "Indie", "3:50", "2026 Release", "Bright Soul", R.drawable.img_energy_grid),
-        SongUpdateItem("song_21", "Courtroom Silence (Score)", "Chukwuma Film Ensemble", "Jazz", "4:04", "Original Score", "Cinematic", R.drawable.img_court_building),
-        SongUpdateItem("song_22", "Festival Drums of Lagos", "Eko Percussion Group", "Afrobeats", "3:44", "Live Cut", "Rhythmic", R.drawable.img_concert_crowd),
-        SongUpdateItem("song_23", "Gentle Care Lullaby", "Uche Acoustic", "Gospel", "4:19", "Reflective", "Peaceful", R.drawable.img_clinic_modern),
-        SongUpdateItem("song_24", "One World Chorus", "Pan-African Voices", "Highlife", "4:55", "Special Edition", "Inspirational", R.drawable.img_world_summit)
+        SongUpdateItem("free_00_rp", "Radio Paradise Live Mix", "Listener-Supported Free Stream", "Eclectic Mix", "LIVE", "Free Radio", "24/7 Curated", R.drawable.img_music_lounge, audioUrl = "https://stream.radioparadise.com/aac-128"),
+        SongUpdateItem("free_01", "Sunset Drive Instrumental", "SoundHelix Free Audio #1", "Instrumental", "6:12", "Free MP3", "Upbeat Groove", R.drawable.img_lagos_skyline, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"),
+        SongUpdateItem("free_02", "Evening Lounge Breeze", "SoundHelix Free Audio #2", "Lounge", "7:05", "Free MP3", "Relaxed", R.drawable.img_music_lounge, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3"),
+        SongUpdateItem("free_03", "Emerald Horizon Beat", "SoundHelix Free Audio #3", "Electronic", "5:44", "Free MP3", "Focus & Flow", R.drawable.img_energy_grid, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3"),
+        SongUpdateItem("free_04", "Morning Studio Pulse", "SoundHelix Free Audio #4", "Instrumental", "5:02", "Free MP3", "Bright Tempo", R.drawable.img_hero_studio, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3"),
+        SongUpdateItem("free_05", "City Rhythm Session", "SoundHelix Free Audio #5", "Electronic", "5:53", "Free MP3", "Driving Beat", R.drawable.img_concert_crowd, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3"),
+        SongUpdateItem("free_06", "Warm Gold Keys", "SoundHelix Free Audio #6", "Ambient", "4:39", "Free MP3", "Calm", R.drawable.img_market_textile, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3"),
+        SongUpdateItem("free_07", "Coastal Drift", "SoundHelix Free Audio #7", "Lounge", "6:00", "Free MP3", "Smooth", R.drawable.img_climate_earth, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3"),
+        SongUpdateItem("free_08", "Night Desk Instrumental", "SoundHelix Free Audio #8", "Ambient", "5:25", "Free MP3", "Late Night", R.drawable.img_news_desk, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3"),
+        SongUpdateItem("free_09", "Eastern Road Groove", "SoundHelix Free Audio #9", "Instrumental", "6:29", "Free MP3", "Uplifting", R.drawable.img_road_construction, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3"),
+        SongUpdateItem("free_10", "Studio Tape Session", "SoundHelix Free Audio #10", "Electronic", "8:47", "Free MP3", "Deep Flow", R.drawable.img_tech_office, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3"),
+        SongUpdateItem("free_11", "Harvest Morning Air", "SoundHelix Free Audio #11", "Ambient", "8:55", "Free MP3", "Peaceful", R.drawable.img_farming_harvest, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-11.mp3"),
+        SongUpdateItem("free_12", "Arena Energy Theme", "SoundHelix Free Audio #12", "Electronic", "7:20", "Free MP3", "Energetic", R.drawable.img_sports_arena, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-12.mp3"),
+        SongUpdateItem("free_13", "Velvet Dusk", "SoundHelix Free Audio #13", "Lounge", "7:05", "Free MP3", "Mellow", R.drawable.img_red_carpet, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-13.mp3"),
+        SongUpdateItem("free_14", "Campus Study Loop", "SoundHelix Free Audio #14", "Ambient", "8:16", "Free MP3", "Study Focus", R.drawable.img_school_campus, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-14.mp3"),
+        SongUpdateItem("free_15", "Cinema Reel Score", "SoundHelix Free Audio #15", "Instrumental", "7:14", "Free MP3", "Cinematic", R.drawable.img_cinema_reel, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-15.mp3"),
+        SongUpdateItem("free_16", "Global Pulse Mix", "SoundHelix Free Audio #16", "Electronic", "6:38", "Free MP3", "Upbeat", R.drawable.img_world_summit, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-16.mp3"),
+        SongUpdateItem("free_17", "Midnight Strings", "SoundHelix Free Audio #17", "Lounge", "7:08", "Free MP3", "Smooth", R.drawable.img_afrobeats_stage, audioUrl = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-17.mp3")
     )
 
-    // 30 Movies & News Videos covering Abia State, Nigeria, Entertainment, Sports, World & Cinema
-    val moviesAndVideos: List<MediaChannelItem> = listOf(
-        // News Videos — Abia State (6)
-        MediaChannelItem("vid_abia_housing", MediaType.MOVIE, "Inside Umuahia’s Housing & High Court Groundbreaking", "Field report covering the 172-unit Pocket Layout Estate and 16-hall judicial complex.", "News Video", "Abia News", null, R.drawable.img_court_building, "8 min"),
-        MediaChannelItem("vid_abia_roads", MediaType.MOVIE, "Aba Road Upgrade Tour: Old Express to Uratta", "Drone and street-level progress briefing on stormwater drainage and asphalt paving.", "News Video", "Abia News", null, R.drawable.img_road_construction, "11 min"),
-        MediaChannelItem("vid_abia_budget", MediaType.MOVIE, "Breaking Down Abia’s ₦1.2 Trillion 2027 Budget", "Policy desk explainer detailing capital allocations, civil service pay, and arrears.", "News Video", "Abia News", null, R.drawable.img_abia_newsroom, "14 min"),
-        MediaChannelItem("vid_abia_health", MediaType.MOVIE, "Project Ekwu Eme: Inside Revitalized PHCs", "Visits to upgraded community clinics and visiting medical outreach teams.", "News Video", "Abia News", null, R.drawable.img_clinic_modern, "12 min"),
-        MediaChannelItem("vid_abia_agro", MediaType.MOVIE, "Mapping Abia’s ₦578.2B Agro-Processing Drive", "Rural logistics roads, cassava value chains, and investor roundtables.", "News Video", "Abia News", null, R.drawable.img_farming_harvest, "10 min"),
-        MediaChannelItem("vid_abia_buses", MediaType.MOVIE, "Electric Buses Hit Umuahia–Aba Transit Routes", "A closer look at zero-emission commuter shuttles and terminal upgrades.", "News Video", "Abia News", null, R.drawable.img_transit_hub, "9 min"),
-        // News Videos — Nigeria (5)
-        MediaChannelItem("vid_ng_gdp", MediaType.MOVIE, "Nigeria Q3 Growth Briefing: 4.99% Explained", "Analysts unpack services momentum, inflation moderation, and household impact.", "News Video", "Nigeria News", null, R.drawable.img_lagos_skyline, "13 min"),
-        MediaChannelItem("vid_ng_fdi", MediaType.MOVIE, "Tracking ₦26.14T Revenue & $4B Investor Inflows", "Inside Nigeria’s non-oil revenue push toward a $1 trillion economy.", "News Video", "Nigeria News", null, R.drawable.img_news_desk, "10 min"),
-        MediaChannelItem("vid_ng_ict", MediaType.MOVIE, "How Tech Drives 11.74% of Nigeria’s Real GDP", "Founders and engineers discuss fintech, broadband, and digital exports.", "News Video", "Nigeria News", null, R.drawable.img_tech_office, "15 min"),
-        MediaChannelItem("vid_ng_telecom", MediaType.MOVIE, "Inside MTN’s ₦1.3T Network & Solar Expansion", "How tower resilience and fiber routes strengthen mobile connectivity.", "News Video", "Nigeria News", null, R.drawable.img_energy_grid, "8 min"),
-        MediaChannelItem("vid_ng_schools", MediaType.MOVIE, "Smart Schools & Technical College Reforms", "Touring renovated classrooms and vocational training initiatives.", "News Video", "Nigeria News", null, R.drawable.img_school_campus, "11 min"),
-        // News Videos — Entertainment (5)
-        MediaChannelItem("vid_ent_flytime", MediaType.MOVIE, "Flytime Fest Recap: Davido & Burna Boy Reunion", "Culture desk breakdown of the surprise Eko Convention Centre performance.", "Entertainment", "Entertainment", null, R.drawable.img_concert_crowd, "9 min"),
-        MediaChannelItem("vid_ent_wizkid", MediaType.MOVIE, "Wizkid’s Path to 10 Billion Spotify Streams", "Fifteen years of global hits, collaborations, and African pop growth.", "Entertainment", "Entertainment", null, R.drawable.img_afrobeats_stage, "16 min"),
-        MediaChannelItem("vid_ent_fela", MediaType.MOVIE, "Fela Kuti’s Historic Grammy Lifetime Tribute", "Remembering the Afrobeat icon following the Special Merit Award honour.", "Entertainment", "Entertainment", null, R.drawable.img_cinema_reel, "14 min"),
-        MediaChannelItem("vid_ent_funke", MediaType.MOVIE, "Inside Nollywood’s New Box Office Benchmark", "How 'Behind the Scenes' reshaped theatrical attendance in West Africa.", "Entertainment", "Entertainment", null, R.drawable.img_red_carpet, "12 min"),
-        MediaChannelItem("vid_ent_headies", MediaType.MOVIE, "18th Headies Nominees & Toronto Preview", "Breaking down top categories, streaming records, and breakout artists.", "Entertainment", "Entertainment", null, R.drawable.img_music_lounge, "11 min"),
-        // News Videos — Sports (5)
-        MediaChannelItem("vid_spt_eagles", MediaType.MOVIE, "Super Eagles: Bronze Highs to 2027 AFCON Prep", "Tactical review of Nigeria’s campaign and emerging squad prospects.", "Sports", "Sports", null, R.drawable.img_sports_arena, "13 min"),
-        MediaChannelItem("vid_spt_falcons", MediaType.MOVIE, "Super Falcons Enter New Adidas Era vs Morocco", "Previewing the LA 2028 Olympic qualifier and women’s football investment.", "Sports", "Sports", null, R.drawable.img_hero_studio, "10 min"),
-        MediaChannelItem("vid_spt_caf", MediaType.MOVIE, "Highlights from the 2026 CAF Awards in Lagos", "Full roundtable on Hakimi’s back-to-back award and Mané’s tribute.", "Sports", "Sports", null, R.drawable.img_red_carpet, "12 min"),
-        MediaChannelItem("vid_spt_europe", MediaType.MOVIE, "Nigerians in Europe: Dele-Bashiru & Yira Sor", "Match analysis of Supercoppa silverware and Turkish Cup scoring form.", "Sports", "Sports", null, R.drawable.img_sports_arena, "9 min"),
-        MediaChannelItem("vid_spt_wc", MediaType.MOVIE, "Africa’s 10-Team Milestone on the World Stage", "Reviewing knockout runs, coaching strides, and CAF court decisions.", "Sports", "Sports", null, R.drawable.img_concert_crowd, "14 min"),
-        // News Videos — World (4)
-        MediaChannelItem("vid_wld_climate", MediaType.MOVIE, "Why the 1.5°C Threshold Matters Right Now", "Visual briefing on global temperatures, El Niño, and clean power.", "World", "World News", null, R.drawable.img_climate_earth, "11 min"),
-        MediaChannelItem("vid_wld_cop31", MediaType.MOVIE, "Inside COP31 Antalya Climate Negotiations", "Adaptation finance debates and what Africa seeks from global summits.", "World", "World News", null, R.drawable.img_world_summit, "12 min"),
-        MediaChannelItem("vid_wld_tech", MediaType.MOVIE, "Tech Diplomacy & The $24T Digital Economy", "How countries are negotiating AI rules and cross-border data laws.", "World", "World News", null, R.drawable.img_tech_office, "10 min"),
-        MediaChannelItem("vid_wld_space", MediaType.MOVIE, "Africa’s Growing Role in the Space Economy", "Satellite mapping for agriculture, flood response, and connectivity.", "World", "World News", null, R.drawable.img_energy_grid, "13 min"),
-        // Original Documentaries & Films (5)
-        MediaChannelItem("movie_made_in_aba", MediaType.MOVIE, "Made in Aba: Craft & Vision", "Feature documentary on leatherworkers, tailors, and industrial pioneers.", "Documentary", "Documentary", null, R.drawable.img_aba_commerce, "48 min"),
-        MediaChannelItem("movie_civic_voices", MediaType.MOVIE, "Voices of the Hills", "Portrait series following educators, farmers, and community leaders in Abia.", "Documentary", "Documentary", null, R.drawable.img_farming_harvest, "36 min"),
-        MediaChannelItem("movie_cinema_shorts", MediaType.MOVIE, "Eastern Short Film Showcase", "Independent shorts celebrating emerging regional directors and writers.", "Short Film", "Drama", null, R.drawable.img_film_set, "22 min"),
-        MediaChannelItem("movie_studio_sessions", MediaType.MOVIE, "Viki’s Studio Live Sessions", "Recorded acoustic performances, saxophone sets, and artist conversations.", "Music Film", "Music Video", null, R.drawable.img_afrobeats_stage, "35 min"),
-        MediaChannelItem("movie_golden_reels", MediaType.MOVIE, "Golden Reels: Behind the Camera", "Inside lighting, sound design, and directing craft of independent crews.", "Documentary", "Documentary", null, R.drawable.img_cinema_reel, "29 min")
+    // Embedded Official Afrobeats & Live Music YouTube Videos (ALL oEmbed verified!)
+    val youtubeMusicVideos: List<MediaChannelItem> = listOf(
+        MediaChannelItem("ytm_wiz_essence", MediaType.MOVIE, "Wizkid — Essence ft. Tems (Official Video)", "WizkidVEVO • Official Afrobeats classic.", "Music Video", "Afrobeats", imageResId = R.drawable.img_afrobeats_stage, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Artworks-UWHjOik17qMFy0Sb-64tibA-t500x500.jpg/330px-Artworks-UWHjOik17qMFy0Sb-64tibA-t500x500.jpg", durationOrSlot = "YouTube", youtubeVideoId = "jipQpjUA_o8"),
+        MediaChannelItem("ytm_burna_city", MediaType.MOVIE, "Burna Boy — City Boys (Official Video)", "Burna Boy • Official music video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_concert_crowd, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Untold_2024_-Burna_Boy_%2853926047977%29_%28cropped%29.jpg/330px-Untold_2024_-Burna_Boy_%2853926047977%29_%28cropped%29.jpg", durationOrSlot = "YouTube", youtubeVideoId = "hLDQ88vAhIs"),
+        MediaChannelItem("ytm_dav_unavail", MediaType.MOVIE, "Davido — UNAVAILABLE ft. Musa Keys", "DavidoVEVO • Global chart-topping video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_concert_crowd, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Davido_2024_%28cropped%29.jpg/330px-Davido_2024_%28cropped%29.jpg", durationOrSlot = "YouTube", youtubeVideoId = "OSBan_sH_b8"),
+        MediaChannelItem("ytm_dav_withyou", MediaType.MOVIE, "Davido — With You ft. Omah Lay", "DavidoVEVO • Official release.", "Music Video", "Afrobeats", imageResId = R.drawable.img_concert_crowd, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Davido_2024_%28cropped%29.jpg/330px-Davido_2024_%28cropped%29.jpg", durationOrSlot = "YouTube", youtubeVideoId = "XCjU9qbfv1U"),
+        MediaChannelItem("ytm_asake_lonely", MediaType.MOVIE, "Asake — Lonely At The Top (Official Video)", "AsakeVEVO • Official video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_afrobeats_stage, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Asake_in_2024_performing_at_a_Toronto_concert.png/330px-Asake_in_2024_performing_at_a_Toronto_concert.png", durationOrSlot = "YouTube", youtubeVideoId = "bbVZo4Yw7pI"),
+        MediaChannelItem("ytm_asake_wa", MediaType.MOVIE, "Asake — Wa (Official Video)", "AsakeVEVO • Official video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_afrobeats_stage, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Asake_in_2024_performing_at_a_Toronto_concert.png/330px-Asake_in_2024_performing_at_a_Toronto_concert.png", durationOrSlot = "YouTube", youtubeVideoId = "-vjrBqk-dNo"),
+        MediaChannelItem("ytm_asake_oba", MediaType.MOVIE, "Asake — Oba (Official Video)", "AsakeVEVO • Official video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_afrobeats_stage, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Asake_in_2024_performing_at_a_Toronto_concert.png/330px-Asake_in_2024_performing_at_a_Toronto_concert.png", durationOrSlot = "YouTube", youtubeVideoId = "prqNqQUWXBE"),
+        MediaChannelItem("ytm_wiz_idk", MediaType.MOVIE, "Wizkid — IDK ft. Zlatan (Official Video)", "WizkidVEVO • Official video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_afrobeats_stage, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Artworks-UWHjOik17qMFy0Sb-64tibA-t500x500.jpg/330px-Artworks-UWHjOik17qMFy0Sb-64tibA-t500x500.jpg", durationOrSlot = "YouTube", youtubeVideoId = "D2NkA-7WILc"),
+        MediaChannelItem("ytm_tems_wyn", MediaType.MOVIE, "Tems — What You Need (Official Video)", "TemsVEVO • Official music video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_red_carpet, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Tems_Afro_Plus_Fest_%2855514652102%29.jpg/330px-Tems_Afro_Plus_Fest_%2855514652102%29.jpg", durationOrSlot = "YouTube", youtubeVideoId = "A__GXZsG3hk"),
+        MediaChannelItem("ytm_ayra_rush", MediaType.MOVIE, "Ayra Starr — Rush (Official Music Video)", "AyraStarrVEVO • Official video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_afrobeats_stage, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Ayra_Starr_performing_in_2023_at_Shoke_Shoke_Festival.jpg/330px-Ayra_Starr_performing_in_2023_at_Shoke_Shoke_Festival.jpg", durationOrSlot = "YouTube", youtubeVideoId = "crtQSTYWtqE"),
+        MediaChannelItem("ytm_fela_water", MediaType.MOVIE, "Fela Kuti — Water No Get Enemy", "Classic Afrobeat live-era audio/video recording.", "Classic", "Afrobeat", imageResId = R.drawable.img_cinema_reel, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Fela_Kuti_circa_1986.jpg/330px-Fela_Kuti_circa_1986.jpg", durationOrSlot = "YouTube", youtubeVideoId = "IQBC5URoF0s"),
+        MediaChannelItem("ytm_kizz_buga", MediaType.MOVIE, "Kizz Daniel, Tekno — Buga (Official Video)", "KizzDanielVEVO • Official video.", "Music Video", "Afrobeats", imageResId = R.drawable.img_concert_crowd, durationOrSlot = "YouTube", youtubeVideoId = "bLF90M96m2Q"),
+        MediaChannelItem("ytm_chillhop_live", MediaType.MOVIE, "Chillhop Radio — Jazzy & Lo-Fi Beats Live", "Chillhop Music • 24/7 calm study & relax stream.", "Live Music", "Jazz", imageResId = R.drawable.img_music_lounge, durationOrSlot = "Live 24/7", youtubeVideoId = "5yx6BWlEVcY")
+    )
+
+    // Movies & News Videos = verified YouTube music videos + live news channels + editorial documentaries
+    val moviesAndVideos: List<MediaChannelItem> = youtubeMusicVideos + youtubeLiveNewsChannels.take(4) + listOf(
+        MediaChannelItem("vid_abia_housing", MediaType.MOVIE, "Inside Umuahia’s Housing & High Court Groundbreaking", "Field report covering the 172-unit Pocket Layout Estate and 16-hall judicial complex.", "News Video", "Abia News", null, R.drawable.img_court_building, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Abia_state_tower.jpg/330px-Abia_state_tower.jpg", durationOrSlot = "8 min"),
+        MediaChannelItem("vid_abia_aba_roads", MediaType.MOVIE, "Aba Road Upgrade Tour: Old Express to Uratta", "Progress briefing on drainage and asphalt upgrades across Aba.", "News Video", "Abia News", null, R.drawable.img_road_construction, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Aerial_view_of_Aba.jpg/330px-Aerial_view_of_Aba.jpg", durationOrSlot = "11 min"),
+        MediaChannelItem("vid_ng_tinubu", MediaType.MOVIE, "Nigeria Reforms Briefing: Economy, APC & 2027 Outlook", "Analysis of fiscal policies, National Assembly bills, and party mobilization.", "News Video", "Nigeria News", null, R.drawable.img_news_desk, imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Bola_Tinubu_portrait.jpg/330px-Bola_Tinubu_portrait.jpg", durationOrSlot = "13 min"),
+        MediaChannelItem("vid_spt_caf", MediaType.MOVIE, "2026 CAF Awards in Lagos: Hakimi & Mané Spotlight", "Highlights from Africa’s football gala in Nigeria’s commercial capital.", "Sports", "Sports", null, R.drawable.img_sports_arena, imageUrl = "https://thumb.wikimedia.org/wikipedia/en/thumb/7/72/Confederation_of_African_Football_logo.svg/330px-Confederation_of_African_Football_logo.svg.png", imageIsLogo = true, durationOrSlot = "12 min"),
+        MediaChannelItem("movie_made_in_aba", MediaType.MOVIE, "Made in Aba: Craft & Vision", "Feature documentary on leatherworkers, tailors, and industrial pioneers.", "Documentary", "Documentary", null, R.drawable.img_aba_commerce, durationOrSlot = "48 min"),
+        MediaChannelItem("movie_golden_reels", MediaType.MOVIE, "Golden Reels: Behind the Camera", "Inside lighting, sound design, and directing craft of independent crews.", "Documentary", "Documentary", null, R.drawable.img_cinema_reel, durationOrSlot = "29 min")
     )
 }

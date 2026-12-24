@@ -65,6 +65,7 @@ import com.example.data.NewsroomFeedState
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.LoadingStateCard
+import com.example.ui.components.SmartEditorialImage
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.WarmGold
@@ -163,13 +164,14 @@ fun NewsroomScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column {
-                        Image(
-                            painter = painterResource(id = article.imageResId ?: R.drawable.img_abia_newsroom),
+                        SmartEditorialImage(
+                            imageUrl = article.imageUrl,
+                            fallbackResId = article.imageResId ?: R.drawable.img_abia_newsroom,
                             contentDescription = article.title,
-                            contentScale = ContentScale.Crop,
+                            isLogo = article.imageIsLogo,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(182.dp)
+                                .height(206.dp)
                         )
                         Column(
                             modifier = Modifier.padding(
@@ -243,13 +245,14 @@ fun NewsroomScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Image(
-                    painter = painterResource(id = article.imageResId ?: R.drawable.img_abia_newsroom),
+                SmartEditorialImage(
+                    imageUrl = article.imageUrl,
+                    fallbackResId = article.imageResId ?: R.drawable.img_abia_newsroom,
                     contentDescription = article.title,
-                    contentScale = ContentScale.Crop,
+                    isLogo = article.imageIsLogo,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
+                        .height(220.dp)
                         .clip(RoundedCornerShape(14.dp))
                 )
                 Text(

@@ -19,19 +19,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -39,6 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -55,9 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,16 +76,22 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrandCatalog
 import com.example.data.MediaBookmark
+import com.example.data.MediaCatalog
 import com.example.data.MediaChannelItem
 import com.example.data.MediaType
 import com.example.data.SongUpdateItem
+import com.example.media.AudioPlayerState
 import com.example.ui.components.ChannelDirectoryCard
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.HonestStreamStandbyCard
+import com.example.ui.components.SmartEditorialImage
+import com.example.ui.components.YouTubeEmbedPlayer
+import com.example.ui.components.formatDurationMs
+import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
+import com.example.ui.theme.Ivory
 import com.example.ui.theme.IvoryBright
-import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.WarmGold
 
 @Composable
@@ -84,6 +100,7 @@ fun VikisTvScreen(
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val channels = BrandCatalog.tvChannels
     var selectedChannelId by remember { mutableStateOf(channels.first().id) }
     val selectedChannel = channels.firstOrNull { it.id == selectedChannelId } ?: channels.first()
@@ -101,17 +118,54 @@ fun VikisTvScreen(
     ) {
         item {
             EditorialSectionHeader(
-                eyebrow = "Broadcast",
+                eyebrow = "Broadcast & Live YouTube",
                 title = "Viki’s TV",
-                subtitle = "${channels.size} channels and today’s full programme lineup."
+                subtitle = "Watch live news channels embedded right here or browse today’s lineup."
             )
         }
         item {
-            HonestStreamStandbyCard(
-                channelTitle = selectedChannel.title,
-                channelTypeLabel = "${selectedChannel.type.label} • ${selectedChannel.durationOrSlot ?: selectedChannel.scheduleOrTag}",
-                bannerResId = selectedChannel.imageResId ?: R.drawable.img_hero_studio
-            )
+            val ytId = selectedChannel.youtubeVideoId
+            if (!ytId.isNullOrBlank()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        YouTubeEmbedPlayer(
+                            videoId = ytId,
+                            title = selectedChannel.title,
+                            externalUrl = selectedChannel.youtubeChannelUrl
+                        )
+                        Text(
+                            text = selectedChannel.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                HonestStreamStandbyCard(
+                    channelTitle = selectedChannel.title,
+                    channelTypeLabel = "${selectedChannel.type.label} • ${selectedChannel.durationOrSlot ?: selectedChannel.scheduleOrTag}",
+                    bannerResId = selectedChannel.imageResId ?: R.drawable.img_hero_studio
+                )
+            }
+        }
+        // Quick official YouTube Live channel shortcuts
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(MediaCatalog.youtubeChannelShortcuts, key = { it.id }) { shortcut ->
+                    OutlinedButton(
+                        onClick = { shortcut.youtubeChannelUrl?.let { openExternalUrl(context, it) } }
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(shortcut.title)
+                    }
+                }
+            }
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,6 +262,12 @@ fun VikisTvScreen(
 fun AudioHubScreen(
     initialTab: Int = 0,
     bookmarks: List<MediaBookmark>,
+    audioState: AudioPlayerState,
+    onPlayTrack: (SongUpdateItem, List<SongUpdateItem>) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onNextTrack: () -> Unit,
+    onPreviousTrack: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -245,6 +305,12 @@ fun AudioHubScreen(
         if (selectedTab == 0) {
             MusicLoungeScreen(
                 bookmarks = bookmarks,
+                audioState = audioState,
+                onPlayTrack = onPlayTrack,
+                onTogglePlayPause = onTogglePlayPause,
+                onNextTrack = onNextTrack,
+                onPreviousTrack = onPreviousTrack,
+                onSeekTo = onSeekTo,
                 onToggleBookmark = onToggleBookmark
             )
         } else {
@@ -265,11 +331,17 @@ fun AudioHubScreen(
 @Composable
 private fun MusicLoungeScreen(
     bookmarks: List<MediaBookmark>,
+    audioState: AudioPlayerState,
+    onPlayTrack: (SongUpdateItem, List<SongUpdateItem>) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onNextTrack: () -> Unit,
+    onPreviousTrack: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit
 ) {
-    val channels = BrandCatalog.musicChannels
-    var selectedChannelId by remember { mutableStateOf(channels.first().id) }
-    val selectedChannel = channels.firstOrNull { it.id == selectedChannelId } ?: channels.first()
+    val ytMusicVideos = MediaCatalog.youtubeMusicVideos
+    var selectedYtId by remember { mutableStateOf(ytMusicVideos.first().id) }
+    val selectedYt = ytMusicVideos.firstOrNull { it.id == selectedYtId } ?: ytMusicVideos.first()
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
 
     val songGenres = remember { listOf("All") + BrandCatalog.songUpdates.map { it.genre }.distinct() }
@@ -286,23 +358,203 @@ private fun MusicLoungeScreen(
     ) {
         item {
             EditorialSectionHeader(
-                eyebrow = "Curated Sound",
+                eyebrow = "Free Audio & YouTube Music",
                 title = "Music Lounge",
-                subtitle = "${channels.size} listening rooms and ${BrandCatalog.songUpdates.size} curated songs."
+                subtitle = "Stream free audio directly inside the app or watch official YouTube music channels."
             )
         }
+
+        // Embedded Free Audio Player Card (Media3 ExoPlayer)
         item {
-            HonestStreamStandbyCard(
-                channelTitle = selectedChannel.title,
-                channelTypeLabel = "${selectedChannel.type.label} • ${selectedChannel.durationOrSlot ?: selectedChannel.scheduleOrTag}",
-                bannerResId = selectedChannel.imageResId ?: R.drawable.img_afrobeats_stage
-            )
+            val activeTrack = audioState.currentTrack ?: BrandCatalog.songUpdates.first()
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = ForestGreenDeep),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = activeTrack.imageResId),
+                            contentDescription = activeTrack.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "FREE AUDIO PLAYER",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = activeTrack.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = IvoryBright,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = audioState.errorMessage ?: "${activeTrack.artist} • ${activeTrack.genre}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Ivory.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (audioState.durationMs > 0L) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Slider(
+                            value = audioState.positionMs.toFloat().coerceIn(0f, audioState.durationMs.toFloat()),
+                            onValueChange = { onSeekTo(it.toLong()) },
+                            valueRange = 0f..audioState.durationMs.toFloat().coerceAtLeast(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = WarmGold,
+                                activeTrackColor = WarmGold,
+                                inactiveTrackColor = ForestGreen
+                            )
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = formatDurationMs(audioState.positionMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Ivory.copy(alpha = 0.72f)
+                            )
+                            Text(
+                                text = formatDurationMs(audioState.durationMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Ivory.copy(alpha = 0.72f)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onPreviousTrack) {
+                            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous track", tint = IvoryBright, modifier = Modifier.size(30.dp))
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = WarmGold,
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clickable {
+                                    if (audioState.currentTrack == null) {
+                                        onPlayTrack(activeTrack, BrandCatalog.songUpdates)
+                                    } else {
+                                        onTogglePlayPause()
+                                    }
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (audioState.isBuffering) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = ForestGreenDeep
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (audioState.isPlaying) "Pause" else "Play",
+                                        tint = ForestGreenDeep,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        IconButton(onClick = onNextTrack) {
+                            Icon(Icons.Filled.SkipNext, contentDescription = "Next track", tint = IvoryBright, modifier = Modifier.size(30.dp))
+                        }
+                    }
+                }
+            }
         }
+
+        // Embedded YouTube Music Channel Player
         item {
             EditorialSectionHeader(
-                eyebrow = "Selection",
-                title = "Songs & Studio Sessions",
-                subtitle = "Bookmark favorites to your library."
+                eyebrow = "YouTube Music",
+                title = "Official Videos & Live Lo-Fi",
+                subtitle = "Wizkid, Burna Boy, Davido, Asake, Tems, Ayra Starr, Fela Kuti & Chillhop."
+            )
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    YouTubeEmbedPlayer(
+                        videoId = selectedYt.youtubeVideoId ?: "jipQpjUA_o8",
+                        title = selectedYt.title,
+                        externalUrl = selectedYt.youtubeChannelUrl
+                    )
+                }
+            }
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(ytMusicVideos, key = { it.id }) { vid ->
+                    val isSel = vid.id == selectedYt.id
+                    Card(
+                        modifier = Modifier
+                            .width(184.dp)
+                            .clickable { selectedYtId = vid.id },
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+                        ),
+                        border = BorderStroke(
+                            width = if (isSel) 1.5.dp else 1.dp,
+                            color = if (isSel) WarmGold else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Column {
+                            SmartEditorialImage(
+                                imageUrl = vid.imageUrl,
+                                fallbackResId = vid.imageResId,
+                                contentDescription = vid.title,
+                                isLogo = vid.imageIsLogo,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(104.dp)
+                            )
+                            Text(
+                                text = vid.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Playable Free Audio Library
+        item {
+            EditorialSectionHeader(
+                eyebrow = "Playable Now",
+                title = "Free Audio Library (${visibleSongs.size})",
+                subtitle = "Tap any track to stream instantly with zero ads or login walls."
             )
         }
         item {
@@ -322,102 +574,92 @@ private fun MusicLoungeScreen(
         }
         items(visibleSongs, key = { it.id }) { song ->
             val saved = bookmarkedIds.contains(song.id)
-            SongUpdateCard(
-                song = song,
-                isBookmarked = saved,
-                onToggleBookmark = {
-                    val asChannelItem = MediaChannelItem(
-                        id = song.id,
-                        type = MediaType.MUSIC,
-                        title = "${song.title} — ${song.artist}",
-                        subtitle = "${song.genre} • ${song.duration} • ${song.releaseLabel}",
-                        scheduleOrTag = song.releaseLabel,
-                        category = song.genre,
-                        streamUrl = null
-                    )
-                    onToggleBookmark(asChannelItem, saved)
-                }
-            )
-        }
-        item {
-            EditorialSectionHeader(
-                eyebrow = "Channels",
-                title = "All Music Lounge Channels"
-            )
-        }
-        items(channels, key = { it.id }) { channel ->
-            val isSaved = bookmarkedIds.contains(channel.id)
-            ChannelDirectoryCard(
-                item = channel,
-                isSelected = channel.id == selectedChannel.id,
-                isBookmarked = isSaved,
-                onSelect = { selectedChannelId = channel.id },
-                onToggleBookmark = { onToggleBookmark(channel, isSaved) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun SongUpdateCard(
-    song: SongUpdateItem,
-    isBookmarked: Boolean,
-    onToggleBookmark: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("song_card_${song.id}"),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                painter = painterResource(id = song.imageResId),
-                contentDescription = song.title,
-                contentScale = ContentScale.Crop,
+            val isCurrent = audioState.currentTrack?.id == song.id
+            val isPlayingNow = isCurrent && audioState.isPlaying
+            Card(
                 modifier = Modifier
-                    .size(62.dp)
-                    .clip(RoundedCornerShape(10.dp))
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${song.genre} • ${song.duration}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                    fontWeight = FontWeight.Bold
+                    .fillMaxWidth()
+                    .clickable { onPlayTrack(song, visibleSongs) }
+                    .testTag("song_card_${song.id}"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+                ),
+                border = BorderStroke(
+                    width = if (isCurrent) 1.5.dp else 1.dp,
+                    color = if (isCurrent) WarmGold else MaterialTheme.colorScheme.outlineVariant
                 )
-                Text(
-                    text = song.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${song.artist} • ${song.mood}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(
-                onClick = onToggleBookmark,
-                modifier = Modifier.testTag("bookmark_${song.id}")
             ) {
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = if (isBookmarked) "Remove saved song" else "Save song",
-                    tint = if (isBookmarked) WarmGold else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(id = song.imageResId),
+                        contentDescription = song.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${song.genre} • ${song.duration}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = song.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${song.artist} • ${song.mood}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = { onPlayTrack(song, visibleSongs) }) {
+                        Icon(
+                            imageVector = when {
+                                isPlayingNow -> Icons.Filled.Pause
+                                isCurrent && audioState.isBuffering -> Icons.Filled.GraphicEq
+                                else -> Icons.Filled.PlayArrow
+                            },
+                            contentDescription = if (isPlayingNow) "Pause" else "Play track",
+                            tint = ForestGreen
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val asChannelItem = MediaChannelItem(
+                                id = song.id,
+                                type = MediaType.MUSIC,
+                                title = "${song.title} — ${song.artist}",
+                                subtitle = "${song.genre} • ${song.duration}",
+                                scheduleOrTag = song.releaseLabel,
+                                category = song.genre,
+                                streamUrl = song.audioUrl
+                            )
+                            onToggleBookmark(asChannelItem, saved)
+                        },
+                        modifier = Modifier.testTag("bookmark_${song.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (saved) "Remove saved song" else "Save song",
+                            tint = if (saved) WarmGold else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }
@@ -446,9 +688,9 @@ fun MoviesScreen(
     ) {
         item {
             EditorialSectionHeader(
-                eyebrow = "Cinema & Video",
-                title = "Movies & News Videos",
-                subtitle = "${allItems.size} news briefings, documentaries, shorts, and concert films."
+                eyebrow = "Cinema, Music & Live YouTube",
+                title = "Movies & Videos",
+                subtitle = "Tap any YouTube-powered card to watch right inside the app."
             )
         }
         item {
@@ -478,13 +720,14 @@ fun MoviesScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column {
-                    Image(
-                        painter = painterResource(id = item.imageResId ?: R.drawable.img_cinema_reel),
+                    SmartEditorialImage(
+                        imageUrl = item.imageUrl,
+                        fallbackResId = item.imageResId ?: R.drawable.img_cinema_reel,
                         contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
+                        isLogo = item.imageIsLogo,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(176.dp)
+                            .height(186.dp)
                     )
                     Row(
                         modifier = Modifier
@@ -540,20 +783,30 @@ fun MoviesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Image(
-                    painter = painterResource(id = movie.imageResId ?: R.drawable.img_cinema_reel),
-                    contentDescription = movie.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                )
+                if (!movie.youtubeVideoId.isNullOrBlank()) {
+                    YouTubeEmbedPlayer(
+                        videoId = movie.youtubeVideoId,
+                        title = movie.title,
+                        externalUrl = movie.youtubeChannelUrl
+                    )
+                } else {
+                    SmartEditorialImage(
+                        imageUrl = movie.imageUrl,
+                        fallbackResId = movie.imageResId ?: R.drawable.img_cinema_reel,
+                        contentDescription = movie.title,
+                        isLogo = movie.imageIsLogo,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(190.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                }
                 Text(
-                    text = "${movie.scheduleOrTag.uppercase()} • ${movie.durationOrSlot.orEmpty()}",
+                    text = listOfNotNull(movie.category, movie.durationOrSlot).joinToString(" • "),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.tertiary
                 )
@@ -567,17 +820,19 @@ fun MoviesScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Playback unavailable until an authorized, licensed video URL is configured.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                if (movie.youtubeVideoId.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Direct video playback for this feature activates once a licensed streaming link is configured.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
                 Button(
                     onClick = {
@@ -597,7 +852,7 @@ fun MoviesScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (isSaved) "Remove from Watchlist" else "Save to Watchlist")
                 }
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -77,15 +78,23 @@ import androidx.navigation.compose.rememberNavController
 import coil.Coil
 import coil.ImageLoader
 import com.example.auth.signOutUser
+import com.example.data.AudioSource
 import com.example.data.BrandCatalog
+import com.example.data.LiveNewsRepository
 import com.example.data.MediaType
+import com.example.data.NewsSyncWorker
 import com.example.data.NewsroomClient
+import com.example.data.PartnerMarketplaceRepository
+import com.example.data.SportyTvRepository
 import com.example.data.UiState
 import com.example.data.VikisRepository
 import com.example.media.AudioPlayerController
+import com.example.media.SpotifyAuthAndClient
 import com.example.ui.VikisViewModel
 import com.example.ui.components.BrandEmblem
 import com.example.ui.components.MiniAudioPlayerBar
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AudioHubScreen
@@ -96,6 +105,7 @@ import com.example.ui.screens.MoreHubScreen
 import com.example.ui.screens.MoviesScreen
 import com.example.ui.screens.NewsroomScreen
 import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.SportyTvScreen
 import com.example.ui.screens.VikisTvScreen
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
@@ -111,6 +121,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 private object AppRoutes {
     const val HOME = "home"
     const val TV = "tv"
+    const val SPORTY_TV = "sporty_tv"
     const val NEWS = "news"
     const val AUDIO_MUSIC = "audio_music"
     const val AUDIO_RADIO = "audio_radio"
@@ -136,14 +147,20 @@ private val topLevelDestinations = listOf(
     TopLevelDestination(AppRoutes.MORE, "More", Icons.Filled.GridView, Icons.Outlined.GridView)
 )
 
+private val spotifyCallbackFlow = MutableStateFlow<android.net.Uri?>(null)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        NewsSyncWorker.schedule(applicationContext)
+        intent?.data?.takeIf { it.scheme == "vikismedia" && it.host == "spotify-callback" }?.let {
+            spotifyCallbackFlow.value = it
+        }
         val okHttp = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
-                    .header("User-Agent", "VikisMediaHouseApp/2.0 (https://vikis-media-house-2cf.pages.dev)")
+                    .header("User-Agent", "VikisMediaHouseApp/4.0 (https://vikis-media-house-2cf.pages.dev)")
                     .build()
                 chain.proceed(req)
             }
@@ -157,6 +174,13 @@ class MainActivity : ComponentActivity() {
             VikisMediaTheme {
                 VikisMediaRoot()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.takeIf { it.scheme == "vikismedia" && it.host == "spotify-callback" }?.let {
+            spotifyCallbackFlow.value = it
         }
     }
 }
@@ -204,6 +228,9 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                 VikisViewModel(
                     repository = VikisRepository(db),
                     newsroomClient = NewsroomClient(),
+                    liveNewsRepository = LiveNewsRepository(app),
+                    sportyTvRepository = SportyTvRepository(app),
+                    partnerMarketplaceRepository = PartnerMarketplaceRepository(app),
                     currentUserId = user.uid,
                     initialDisplayName = user.displayName ?: "Viki Member",
                     initialEmail = user.email,
@@ -218,6 +245,8 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val enquiriesState by viewModel.enquiriesState.collectAsStateWithLifecycle()
     val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
     val newsroomState by viewModel.newsroomState.collectAsStateWithLifecycle()
+    val sportyScheduleState by viewModel.sportyScheduleState.collectAsStateWithLifecycle()
+    val partnerMarketplaceState by viewModel.partnerMarketplaceState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isActionLoading by viewModel.isActionLoading.collectAsStateWithLifecycle()
 
@@ -227,7 +256,26 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val unreadCount = remember(notifications) { notifications.count { !it.read } }
 
-    val audioController = remember(context) { AudioPlayerController(context) }
+    val spotifyClient = remember(context) { SpotifyAuthAndClient(context) }
+    val spotifyState by spotifyClient.state.collectAsStateWithLifecycle()
+    val pendingSpotifyUri by spotifyCallbackFlow.collectAsStateWithLifecycle()
+
+    LaunchedEffect(spotifyClient) {
+        spotifyClient.initialize()
+    }
+
+    val audioController = remember(context, spotifyClient) {
+        AudioPlayerController(
+            context = context,
+            onFallbackToSpotify = {
+                scope.launch {
+                    if (spotifyClient.state.value.isConnected) {
+                        spotifyClient.playFallbackContext()
+                    }
+                }
+            }
+        )
+    }
     DisposableEffect(audioController) {
         onDispose { audioController.release() }
     }
@@ -255,7 +303,21 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
         }
     }
 
+    LaunchedEffect(pendingSpotifyUri) {
+        val uri = pendingSpotifyUri ?: return@LaunchedEffect
+        val handled = spotifyClient.handleRedirectUri(uri)
+        if (handled) {
+            spotifyCallbackFlow.value = null
+            if (spotifyClient.state.value.isConnected) {
+                snackbarHostState.showSnackbar("Spotify account connected.")
+            } else {
+                spotifyClient.state.value.errorMessage?.let { snackbarHostState.showSnackbar(it) }
+            }
+        }
+    }
+
     val isSecondaryScreen = currentRoute in setOf(
+        AppRoutes.SPORTY_TV,
         AppRoutes.MOVIES,
         AppRoutes.MARKETPLACE,
         AppRoutes.NOTIFICATIONS,
@@ -266,6 +328,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val topBarTitle = when (currentRoute) {
         AppRoutes.HOME -> BrandCatalog.BRAND_NAME
         AppRoutes.TV -> "Viki’s TV"
+        AppRoutes.SPORTY_TV -> "Matches / Sporty TV"
         AppRoutes.NEWS -> "Abia State News"
         AppRoutes.AUDIO_MUSIC -> "Music Lounge & Radio"
         AppRoutes.AUDIO_RADIO -> "Radio Stations"
@@ -343,11 +406,25 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
             },
             bottomBar = {
                 Column {
-                    if (audioState.currentTrack != null && currentRoute != AppRoutes.AUDIO_MUSIC) {
+                    val showMiniBar = (audioState.currentTrack != null || audioState.activeSource == AudioSource.SPOTIFY_FALLBACK) &&
+                        currentRoute != AppRoutes.AUDIO_MUSIC
+                    if (showMiniBar) {
                         MiniAudioPlayerBar(
                             audioState = audioState,
-                            onTogglePlayPause = { audioController.togglePlayPause() },
-                            onNext = { audioController.playNext() },
+                            onTogglePlayPause = {
+                                if (audioState.activeSource == AudioSource.SPOTIFY_FALLBACK) {
+                                    scope.launch { spotifyClient.togglePlayPause() }
+                                } else {
+                                    audioController.togglePlayPause()
+                                }
+                            },
+                            onNext = {
+                                if (audioState.activeSource == AudioSource.SPOTIFY_FALLBACK) {
+                                    scope.launch { spotifyClient.skipNext() }
+                                } else {
+                                    audioController.playNext()
+                                }
+                            },
                             onClose = { audioController.stop() },
                             onOpenPlayer = { navigateTopLevel(AppRoutes.AUDIO_MUSIC) }
                         )
@@ -441,9 +518,16 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     onNavigateNews = { navigateTopLevel(AppRoutes.NEWS) },
                                     onNavigateRadio = { navController.navigate(AppRoutes.AUDIO_RADIO) },
                                     onNavigateMovies = { navController.navigate(AppRoutes.MOVIES) },
+                                    onNavigateSporty = { navController.navigate(AppRoutes.SPORTY_TV) },
                                     onNavigateMarketplace = { navController.navigate(AppRoutes.MARKETPLACE) },
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                                     onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) }
+                                )
+                            }
+                            composable(AppRoutes.SPORTY_TV) {
+                                SportyTvScreen(
+                                    scheduleState = sportyScheduleState,
+                                    onRefresh = { viewModel.refreshSportySchedule() }
                                 )
                             }
                             composable(AppRoutes.TV) {
@@ -459,11 +543,57 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     initialTab = 0,
                                     bookmarks = bookmarks,
                                     audioState = audioState,
+                                    spotifyState = spotifyState,
                                     onPlayTrack = { track, queue -> audioController.playTrack(track, queue) },
-                                    onTogglePlayPause = { audioController.togglePlayPause() },
-                                    onNextTrack = { audioController.playNext() },
-                                    onPreviousTrack = { audioController.playPrevious() },
+                                    onTogglePlayPause = {
+                                        if (audioState.activeSource == AudioSource.SPOTIFY_FALLBACK) {
+                                            scope.launch {
+                                                spotifyClient.togglePlayPause().onFailure {
+                                                    snackbarHostState.showSnackbar(it.localizedMessage ?: "Use the embedded Spotify player below.")
+                                                }
+                                            }
+                                        } else {
+                                            audioController.togglePlayPause()
+                                        }
+                                    },
+                                    onNextTrack = {
+                                        if (audioState.activeSource == AudioSource.SPOTIFY_FALLBACK) {
+                                            scope.launch { spotifyClient.skipNext() }
+                                        } else {
+                                            audioController.playNext()
+                                        }
+                                    },
+                                    onPreviousTrack = {
+                                        if (audioState.activeSource == AudioSource.SPOTIFY_FALLBACK) {
+                                            scope.launch { spotifyClient.skipPrevious() }
+                                        } else {
+                                            audioController.playPrevious()
+                                        }
+                                    },
                                     onSeekTo = { audioController.seekTo(it) },
+                                    onVolumeChange = { vol ->
+                                        audioController.setVolume(vol)
+                                        if (audioState.activeSource == AudioSource.SPOTIFY_FALLBACK) {
+                                            scope.launch { spotifyClient.setVolumePercent((vol * 100).toInt()) }
+                                        }
+                                    },
+                                    onSwitchToSpotifyFallback = {
+                                        audioController.switchToSpotifyFallback("Switched to Spotify fallback player.")
+                                    },
+                                    onReturnToPrimary = { audioController.returnToPrimarySource() },
+                                    onConnectSpotify = {
+                                        scope.launch {
+                                            spotifyClient.buildAuthorizeIntent()
+                                                .onSuccess { intent -> context.startActivity(intent) }
+                                                .onFailure { snackbarHostState.showSnackbar(it.localizedMessage ?: "Spotify sign-in requires SPOTIFY_CLIENT_ID.") }
+                                        }
+                                    },
+                                    onDisconnectSpotify = {
+                                        scope.launch {
+                                            spotifyClient.disconnect()
+                                            snackbarHostState.showSnackbar("Spotify account disconnected.")
+                                        }
+                                    },
                                     onToggleBookmark = { item, saved ->
                                         viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
                                     }
@@ -474,11 +604,27 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     initialTab = 1,
                                     bookmarks = bookmarks,
                                     audioState = audioState,
+                                    spotifyState = spotifyState,
                                     onPlayTrack = { track, queue -> audioController.playTrack(track, queue) },
                                     onTogglePlayPause = { audioController.togglePlayPause() },
                                     onNextTrack = { audioController.playNext() },
                                     onPreviousTrack = { audioController.playPrevious() },
                                     onSeekTo = { audioController.seekTo(it) },
+                                    onVolumeChange = { audioController.setVolume(it) },
+                                    onSwitchToSpotifyFallback = {
+                                        audioController.switchToSpotifyFallback("Switched to Spotify fallback player.")
+                                    },
+                                    onReturnToPrimary = { audioController.returnToPrimarySource() },
+                                    onConnectSpotify = {
+                                        scope.launch {
+                                            spotifyClient.buildAuthorizeIntent()
+                                                .onSuccess { intent -> context.startActivity(intent) }
+                                                .onFailure { snackbarHostState.showSnackbar(it.localizedMessage ?: "Spotify sign-in requires SPOTIFY_CLIENT_ID.") }
+                                        }
+                                    },
+                                    onDisconnectSpotify = {
+                                        scope.launch { spotifyClient.disconnect() }
+                                    },
                                     onToggleBookmark = { item, saved ->
                                         viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
                                     }
@@ -510,8 +656,20 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                             }
                             composable(AppRoutes.MARKETPLACE) {
                                 MarketplaceScreen(
+                                    partnerState = partnerMarketplaceState,
+                                    bookmarks = bookmarks,
                                     enquiries = enquiries,
                                     isActionLoading = isActionLoading,
+                                    onRefreshPartnerGoods = { viewModel.refreshPartnerMarketplace() },
+                                    onToggleProductBookmark = { product, saved ->
+                                        viewModel.toggleBookmark(
+                                            mediaId = product.id,
+                                            mediaType = MediaType.SERVICE,
+                                            title = product.name,
+                                            subtitle = "${product.store.displayName} • ${PartnerMarketplaceRepository.formatNaira(product.priceNgn)}",
+                                            currentlySaved = saved
+                                        )
+                                    },
                                     onSubmitEnquiry = { cat, title, details, phone, done ->
                                         viewModel.submitEnquiry(cat, title, details, phone, done)
                                     }
@@ -553,6 +711,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                             composable(AppRoutes.MORE) {
                                 MoreHubScreen(
                                     unreadCount = unreadCount,
+                                    onNavigateSporty = { navController.navigate(AppRoutes.SPORTY_TV) },
                                     onNavigateMovies = { navController.navigate(AppRoutes.MOVIES) },
                                     onNavigateMarketplace = { navController.navigate(AppRoutes.MARKETPLACE) },
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },

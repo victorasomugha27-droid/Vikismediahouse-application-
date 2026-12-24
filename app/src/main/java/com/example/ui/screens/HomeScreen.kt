@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -88,6 +89,7 @@ fun HomeScreen(
     onNavigateNews: () -> Unit,
     onNavigateRadio: () -> Unit,
     onNavigateMovies: () -> Unit,
+    onNavigateSporty: () -> Unit,
     onNavigateMarketplace: () -> Unit,
     onNavigateNotifications: () -> Unit,
     onNavigateAccount: () -> Unit,
@@ -100,10 +102,11 @@ fun HomeScreen(
 
     val tiles = listOf(
         QuickSectionTile("tv", "Viki’s TV", "Channels", Icons.Filled.LiveTv, onNavigateTv),
-        QuickSectionTile("music", "Music Lounge", "Curated", Icons.Filled.LibraryMusic, onNavigateMusic),
-        QuickSectionTile("news", "Abia News", "Newsroom", Icons.Filled.Newspaper, onNavigateNews),
+        QuickSectionTile("sporty", "Sporty TV", "Live Matches", Icons.Filled.SportsSoccer, onNavigateSporty),
+        QuickSectionTile("music", "Music Lounge", "Audio & Spotify", Icons.Filled.LibraryMusic, onNavigateMusic),
+        QuickSectionTile("news", "Abia News", "Auto-Updating", Icons.Filled.Newspaper, onNavigateNews),
         QuickSectionTile("radio", "Radio", "Stations", Icons.Filled.Podcasts, onNavigateRadio),
-        QuickSectionTile("movies", "Movies", "Videos", Icons.Filled.Movie, onNavigateMovies),
+        QuickSectionTile("movies", "Movies", "Fullscreen", Icons.Filled.Movie, onNavigateMovies),
         QuickSectionTile("market", "Marketplace", "Services", Icons.Filled.Storefront, onNavigateMarketplace),
         QuickSectionTile(
             "alerts",
@@ -111,8 +114,7 @@ fun HomeScreen(
             if (unreadCount > 0) "$unreadCount unread" else "Inbox",
             Icons.Filled.Notifications,
             onNavigateNotifications
-        ),
-        QuickSectionTile("account", "Account", status.label.take(14), Icons.Filled.AccountCircle, onNavigateAccount)
+        )
     )
 
     LazyColumn(

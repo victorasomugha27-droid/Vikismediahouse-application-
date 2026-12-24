@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,6 +57,7 @@ private data class MoreMenuItem(
 @Composable
 fun MoreHubScreen(
     unreadCount: Int,
+    onNavigateSporty: () -> Unit,
     onNavigateMovies: () -> Unit,
     onNavigateMarketplace: () -> Unit,
     onNavigateNotifications: () -> Unit,
@@ -66,6 +68,13 @@ fun MoreHubScreen(
     val context = LocalContext.current
     val items = listOf(
         MoreMenuItem(
+            id = "sporty_tv",
+            title = "Matches / Sporty TV",
+            subtitle = "Live, upcoming & finished matches in your local timezone",
+            icon = Icons.Filled.SportsSoccer,
+            onClick = onNavigateSporty
+        ),
+        MoreMenuItem(
             id = "movies",
             title = "Movies & News Videos",
             subtitle = "${BrandCatalog.moviesAndVideos.size} news briefings, documentaries & short films",
@@ -75,7 +84,7 @@ fun MoreHubScreen(
         MoreMenuItem(
             id = "marketplace",
             title = "Marketplace & Services",
-            subtitle = "${BrandCatalog.marketplaceOfferings.size} services, spotlights & business listings",
+            subtitle = "Goods from UgoJuli Shoe Hub & Janey Royal Collections + ${BrandCatalog.marketplaceOfferings.size} services",
             icon = Icons.Filled.Storefront,
             onClick = onNavigateMarketplace
         ),

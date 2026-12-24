@@ -142,10 +142,28 @@ object BrandCatalog {
             detail = "Private user profiles, bookmarks, enquiries, and notifications isolated per user UID."
         ),
         ConfigCheckItem(
-            title = "Verified TV, Music & Radio Streams",
-            statusLabel = "Pending",
+            title = "Automatic News Sync (RSS + Cache)",
+            statusLabel = "Active",
+            isConfigured = true,
+            detail = "Polls Channels TV, Premium Times, Punch, Vanguard, BBC Africa, BBC Sport & Google News every 15–30 minutes with local caching and deduplication. Optional NEWS_API_KEY supported."
+        ),
+        ConfigCheckItem(
+            title = "Sporty TV Match Schedule",
+            statusLabel = "Active",
+            isConfigured = true,
+            detail = "Syncs Belgian Pro League, J1 League, Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League & AFCON in your local timezone. Optional SPORTY_TV_SCHEDULE_URL supported."
+        ),
+        ConfigCheckItem(
+            title = "In-App Fullscreen Video Player",
+            statusLabel = "Active",
+            isConfigured = true,
+            detail = "Plays MP4, HLS (.m3u8), and supported embeds with true fullscreen mode inside the app. Add SPORTY_TV_STREAM_URL for direct licensed match feeds."
+        ),
+        ConfigCheckItem(
+            title = "Spotify Audio Fallback (PKCE OAuth)",
+            statusLabel = "Optional",
             isConfigured = false,
-            detail = "Provide licensed HLS (.m3u8) or DASH broadcast URLs before enabling Media3 playback."
+            detail = "Embedded Spotify fallback playlist is active immediately. Add SPOTIFY_CLIENT_ID in the Secrets panel (redirect URI: vikismedia://spotify-callback) to enable full OAuth token refresh and remote playback control for victorasomugha99@gmail.com."
         ),
         ConfigCheckItem(
             title = "Automated Payment Provider (₦2,000/mo)",
@@ -154,22 +172,10 @@ object BrandCatalog {
             detail = "Connect Paystack or Flutterwave webhook verification to confirm paid subscriptions server-side. WhatsApp enquiries stay unconfirmed."
         ),
         ConfigCheckItem(
-            title = "Public Newsroom JSON API Feed",
-            statusLabel = "Optional",
-            isConfigured = false,
-            detail = "Probes vikis-media-house-2cf.pages.dev and serves the curated 30-story newsroom with end-of-article source credits until /api/news.json is published."
-        ),
-        ConfigCheckItem(
-            title = "Remote Push Notifications (FCM)",
-            statusLabel = "Pending",
-            isConfigured = false,
-            detail = "In-app inbox and alert preferences are active in Firestore. Configure Firebase Cloud Messaging in the Firebase Console for background push alerts."
-        ),
-        ConfigCheckItem(
-            title = "Email / Password Authentication",
-            statusLabel = "Optional",
-            isConfigured = false,
-            detail = "Google Sign-In is active. Enable Email/Password manually in the Firebase Console if you want password-based sign-up."
+            title = "Partner Marketplaces (Live Goods)",
+            statusLabel = "Active",
+            isConfigured = true,
+            detail = "Syncs live products, Nigerian Naira prices, photos, and sizes from UgoJuli Shoe Hub (ugojuli-shoe-hub.pages.dev) and Janey Royal Collections (janey-royal-collections.pages.dev) with direct WhatsApp enquiry."
         ),
         ConfigCheckItem(
             title = "Separate Web PWA / Cloudflare Pages",

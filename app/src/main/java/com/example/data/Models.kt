@@ -208,8 +208,10 @@ data class NewsroomArticle(
     val imageUrl: String? = null,
     val imageIsLogo: Boolean = false,
     val publishedLabel: String = "",
+    val publishedEpochMs: Long = 0L,
     val readTime: String = "",
-    val isEditorialPreview: Boolean = false
+    val isEditorialPreview: Boolean = false,
+    val isLiveFetched: Boolean = false
 )
 
 sealed interface NewsroomFeedState {
@@ -217,9 +219,132 @@ sealed interface NewsroomFeedState {
     data class Loaded(
         val siteReachable: Boolean,
         val endpointNote: String,
-        val articles: List<NewsroomArticle>
+        val articles: List<NewsroomArticle>,
+        val lastUpdatedMs: Long = 0L,
+        val isRefreshing: Boolean = false
     ) : NewsroomFeedState
-    data class Error(val message: String) : NewsroomFeedState
+    data class Error(
+        val message: String,
+        val cachedArticles: List<NewsroomArticle> = emptyList(),
+        val lastUpdatedMs: Long = 0L
+    ) : NewsroomFeedState
+}
+
+enum class AudioSource(val label: String) {
+    PRIMARY("Primary Player"),
+    SPOTIFY_FALLBACK("Spotify Fallback")
+}
+
+enum class MatchStatus(val label: String) {
+    UPCOMING("Upcoming"),
+    LIVE("Live"),
+    FINISHED("Finished")
+}
+
+data class SportyMatchItem(
+    val id: String,
+    val leagueCode: String,
+    val leagueName: String,
+    val homeTeam: String,
+    val homeAbbr: String,
+    val homeScore: String,
+    val homeLogoUrl: String? = null,
+    val awayTeam: String,
+    val awayAbbr: String,
+    val awayScore: String,
+    val awayLogoUrl: String? = null,
+    val kickoffUtcMs: Long,
+    val status: MatchStatus,
+    val statusDetail: String,
+    val displayClock: String = "",
+    val venue: String = "",
+    val isSportyTvLeague: Boolean = false,
+    val streamUrl: String? = null,
+    val youtubeVideoId: String? = null
+)
+
+sealed interface SportyScheduleState {
+    data object Loading : SportyScheduleState
+    data class Loaded(
+        val matches: List<SportyMatchItem>,
+        val lastUpdatedMs: Long = 0L,
+        val isRefreshing: Boolean = false,
+        val note: String = ""
+    ) : SportyScheduleState
+    data class Error(
+        val message: String,
+        val cachedMatches: List<SportyMatchItem> = emptyList(),
+        val lastUpdatedMs: Long = 0L
+    ) : SportyScheduleState
+}
+
+sealed interface VideoSource {
+    data class DirectStream(
+        val url: String,
+        val title: String,
+        val subtitle: String = "",
+        val isLive: Boolean = false
+    ) : VideoSource
+
+    data class YouTube(
+        val videoId: String,
+        val title: String,
+        val subtitle: String = "",
+        val isLive: Boolean = false
+    ) : VideoSource
+
+    data class WebEmbed(
+        val embedUrl: String,
+        val title: String,
+        val subtitle: String = "",
+        val isLive: Boolean = false
+    ) : VideoSource
+}
+
+enum class PartnerStore(
+    val displayName: String,
+    val baseUrl: String,
+    val whatsappDigits: String,
+    val tagline: String
+) {
+    UGOJULI(
+        displayName = "UgoJuli Shoe Hub",
+        baseUrl = "https://ugojuli-shoe-hub.pages.dev",
+        whatsappDigits = "2347016187476",
+        tagline = "Sneakers, heels, flats, boots, kids & formal footwear"
+    ),
+    JANEY_ROYAL(
+        displayName = "Janey Royal Collections",
+        baseUrl = "https://janey-royal-collections.pages.dev",
+        whatsappDigits = "2348031699718",
+        tagline = "Phones, laptops, gadgets, bags, watches, clothing & jewelry"
+    )
+}
+
+data class MarketplaceProduct(
+    val id: String,
+    val store: PartnerStore,
+    val name: String,
+    val category: String,
+    val priceNgn: Long,
+    val imageUrl: String,
+    val sizes: List<Int> = emptyList(),
+    val storeUrl: String = store.baseUrl
+)
+
+sealed interface PartnerMarketplaceState {
+    data object Loading : PartnerMarketplaceState
+    data class Loaded(
+        val products: List<MarketplaceProduct>,
+        val lastUpdatedMs: Long = 0L,
+        val isRefreshing: Boolean = false,
+        val note: String = ""
+    ) : PartnerMarketplaceState
+    data class Error(
+        val message: String,
+        val cachedProducts: List<MarketplaceProduct> = emptyList(),
+        val lastUpdatedMs: Long = 0L
+    ) : PartnerMarketplaceState
 }
 
 data class ConfigCheckItem(

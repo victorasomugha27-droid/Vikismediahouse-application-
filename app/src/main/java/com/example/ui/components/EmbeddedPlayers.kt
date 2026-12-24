@@ -56,6 +56,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.example.R
+import com.example.data.VideoSource
 import com.example.media.AudioPlayerState
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
@@ -147,138 +148,87 @@ fun SmartEditorialImage(
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun YouTubeEmbedPlayer(
     videoId: String,
     title: String,
     externalUrl: String? = null,
+    isLive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val watchUrl = externalUrl ?: "https://www.youtube.com/watch?v=$videoId"
-    val embedHtml = remember(videoId) {
-        """
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <style>
-            * { margin: 0; padding: 0; box-sizing: border-box; }
-            html, body { width: 100%; height: 100%; background: #0E261B; overflow: hidden; }
-            iframe { width: 100%; height: 100%; border: 0; }
-          </style>
-        </head>
-        <body>
-          <iframe
-            src="https://www.youtube-nocookie.com/embed/$videoId?rel=0&modestbranding=1&playsinline=1"
-            title="YouTube video player"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowfullscreen>
-          </iframe>
-        </body>
-        </html>
-        """.trimIndent()
+    InAppVideoPlayer(
+        source = VideoSource.YouTube(
+            videoId = videoId,
+            title = title,
+            subtitle = if (isLive) "Playing inside Viki’s Media House" else "In-app video player",
+            isLive = isLive
+        ),
+        modifier = modifier
+    )
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun SpotifyEmbedPlayer(
+    playlistId: String,
+    modifier: Modifier = Modifier
+) {
+    val safeId = remember(playlistId) {
+        if (Regex("^[A-Za-z0-9]{10,40}$").matches(playlistId)) playlistId else "37i9dQZF1DWYkaDif7Ztb6"
+    }
+    val embedUrl = "https://open.spotify.com/embed/playlist/$safeId?utm_source=generator&theme=0"
+    val webViewRef = remember { arrayOfNulls<WebView>(1) }
+
+    DisposableEffect(safeId) {
+        onDispose {
+            webViewRef[0]?.apply {
+                stopLoading()
+                loadUrl("about:blank")
+                destroy()
+            }
+            webViewRef[0] = null
+        }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        val webViewRef = remember { arrayOfNulls<WebView>(1) }
-        DisposableEffect(videoId) {
-            onDispose {
-                webViewRef[0]?.apply {
-                    stopLoading()
-                    loadUrl("about:blank")
-                    destroy()
-                }
-                webViewRef[0] = null
-            }
-        }
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = ForestGreenDeep,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-        ) {
-            AndroidView(
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mediaPlaybackRequiresUserGesture = false
-                        settings.loadWithOverviewMode = true
-                        settings.useWideViewPort = true
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        settings.userAgentString = settings.userAgentString + " VikisMediaHouse/2.0"
-                        setBackgroundColor(android.graphics.Color.parseColor("#0E261B"))
-                        webChromeClient = WebChromeClient()
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?
-                            ): Boolean {
-                                val uri = request?.url?.toString() ?: return false
-                                return if (uri.contains("youtube") || uri.contains("youtu.be") || uri.contains("googlevideo")) {
-                                    false
-                                } else {
-                                    openExternalUrl(ctx, uri)
-                                    true
-                                }
-                            }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = ForestGreenDeep,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(152.dp)
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    setBackgroundColor(android.graphics.Color.parseColor("#0E261B"))
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            val host = request?.url?.host.orEmpty().lowercase()
+                            return !host.contains("spotify")
                         }
-                        loadDataWithBaseURL(
-                            "https://www.youtube-nocookie.com",
-                            embedHtml,
-                            "text/html",
-                            "UTF-8",
-                            null
-                        )
-                        webViewRef[0] = this
                     }
-                },
-                update = { wv ->
-                    if (wv.tag != videoId) {
-                        wv.tag = videoId
-                        wv.loadDataWithBaseURL(
-                            "https://www.youtube-nocookie.com",
-                            embedHtml,
-                            "text/html",
-                            "UTF-8",
-                            null
-                        )
-                    }
+                    loadUrl(embedUrl)
+                    webViewRef[0] = this
                 }
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = { openExternalUrl(context, watchUrl) }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("YouTube")
+            },
+            update = { wv ->
+                if (wv.url != embedUrl) wv.loadUrl(embedUrl)
             }
-        }
+        )
     }
 }
 
@@ -291,7 +241,9 @@ fun MiniAudioPlayerBar(
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val track = audioState.currentTrack ?: return
+    val track = audioState.currentTrack
+    val isSpotify = audioState.activeSource == com.example.data.AudioSource.SPOTIFY_FALLBACK
+    if (track == null && !isSpotify) return
     val progress = if (audioState.durationMs > 0L) {
         (audioState.positionMs.toFloat() / audioState.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -317,7 +269,7 @@ fun MiniAudioPlayerBar(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(ForestGreen),
+                        .background(if (isSpotify) Color(0xFF1DB954).copy(alpha = 0.25f) else ForestGreen),
                     contentAlignment = Alignment.Center
                 ) {
                     if (audioState.isBuffering) {
@@ -330,7 +282,7 @@ fun MiniAudioPlayerBar(
                         Icon(
                             imageVector = Icons.Filled.GraphicEq,
                             contentDescription = null,
-                            tint = WarmGold,
+                            tint = if (isSpotify) Color(0xFF1DB954) else WarmGold,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -338,7 +290,11 @@ fun MiniAudioPlayerBar(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = track.title,
+                        text = if (isSpotify) {
+                            track?.title ?: "Spotify Fallback Playlist"
+                        } else {
+                            track?.title.orEmpty()
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = IvoryBright,
                         maxLines = 1,
@@ -346,9 +302,13 @@ fun MiniAudioPlayerBar(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = audioState.errorMessage ?: "${track.artist} • ${track.genre}",
+                        text = if (isSpotify) {
+                            "SPOTIFY FALLBACK • Tap to control"
+                        } else {
+                            audioState.errorMessage ?: "FREE AUDIO • ${track?.artist.orEmpty()}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (audioState.errorMessage != null) WarmGold else Ivory.copy(alpha = 0.78f),
+                        color = if (isSpotify) Color(0xFF6CE296) else if (audioState.errorMessage != null) WarmGold else Ivory.copy(alpha = 0.78f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -376,7 +336,7 @@ fun MiniAudioPlayerBar(
                     )
                 }
             }
-            if (audioState.durationMs > 0L) {
+            if (!isSpotify && audioState.durationMs > 0L) {
                 LinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier

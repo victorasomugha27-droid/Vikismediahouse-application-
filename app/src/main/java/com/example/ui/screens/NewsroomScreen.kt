@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrandCatalog
+import com.example.data.LiveNewsRepository
 import com.example.data.MediaBookmark
 import com.example.data.NewsroomArticle
 import com.example.data.NewsroomFeedState
@@ -84,7 +86,17 @@ fun NewsroomScreen(
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
     var readingArticle by remember { mutableStateOf<NewsroomArticle?>(null) }
 
-    val liveArticles = (newsroomState as? NewsroomFeedState.Loaded)?.articles.orEmpty()
+    val liveArticles = when (newsroomState) {
+        is NewsroomFeedState.Loaded -> newsroomState.articles
+        is NewsroomFeedState.Error -> newsroomState.cachedArticles
+        NewsroomFeedState.Loading -> emptyList()
+    }
+    val lastUpdatedMs = when (newsroomState) {
+        is NewsroomFeedState.Loaded -> newsroomState.lastUpdatedMs
+        is NewsroomFeedState.Error -> newsroomState.lastUpdatedMs
+        NewsroomFeedState.Loading -> 0L
+    }
+    val isRefreshing = (newsroomState as? NewsroomFeedState.Loaded)?.isRefreshing == true
     val allDisplayedArticles = remember(liveArticles) {
         if (liveArticles.isNotEmpty()) liveArticles else BrandCatalog.editorialNewsUpdates
     }
@@ -93,39 +105,58 @@ fun NewsroomScreen(
         else allDisplayedArticles.filter { it.category.equals(selectedCategory, ignoreCase = true) }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize()
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                EditorialSectionHeader(
-                    eyebrow = "Journalism",
-                    title = "Newsroom",
-                    subtitle = "Abia State, Nigeria, entertainment, sports, and world dispatches.",
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("refresh_newsroom_button")
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Refresh newsroom",
-                        tint = ForestGreen
+                    EditorialSectionHeader(
+                        eyebrow = "Journalism",
+                        title = "Newsroom",
+                        subtitle = if (lastUpdatedMs > 0L) {
+                            "Last updated ${LiveNewsRepository.formatTimestampShort(lastUpdatedMs)} • Auto-syncs in background"
+                        } else {
+                            "Abia State, Nigeria, entertainment, sports, and world dispatches."
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier.testTag("refresh_newsroom_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Refresh newsroom",
+                            tint = ForestGreen
+                        )
+                    }
+                }
+            }
+
+            if (newsroomState is NewsroomFeedState.Error) {
+                item {
+                    Text(
+                        text = newsroomState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
-        }
 
-        if (newsroomState is NewsroomFeedState.Loading && liveArticles.isEmpty()) {
-            item { LoadingStateCard("Checking for latest stories...") }
-        }
+            if (newsroomState is NewsroomFeedState.Loading && liveArticles.isEmpty()) {
+                item { LoadingStateCard("Checking for latest stories...") }
+            }
 
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,6 +257,7 @@ fun NewsroomScreen(
                 }
             }
         }
+    }
     }
 
     readingArticle?.let { article ->

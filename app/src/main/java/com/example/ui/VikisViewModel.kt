@@ -4,17 +4,24 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.EnquiryCategory
+import com.example.data.LiveNewsRepository
+import com.example.data.MatchStatus
 import com.example.data.MediaBookmark
 import com.example.data.MediaType
 import com.example.data.NewsroomClient
 import com.example.data.NewsroomFeedState
+import com.example.data.PartnerMarketplaceRepository
+import com.example.data.PartnerMarketplaceState
 import com.example.data.ServiceEnquiry
+import com.example.data.SportyScheduleState
+import com.example.data.SportyTvRepository
 import com.example.data.UiState
 import com.example.data.UserNotification
 import com.example.data.UserProfile
 import com.example.data.VikisRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,11 +29,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class VikisViewModel(
     private val repository: VikisRepository,
     private val newsroomClient: NewsroomClient,
+    private val liveNewsRepository: LiveNewsRepository,
+    private val sportyTvRepository: SportyTvRepository,
+    private val partnerMarketplaceRepository: PartnerMarketplaceRepository,
     val currentUserId: String,
     initialDisplayName: String,
     initialEmail: String?,
@@ -72,6 +83,12 @@ class VikisViewModel(
     private val _newsroomState = MutableStateFlow<NewsroomFeedState>(NewsroomFeedState.Loading)
     val newsroomState: StateFlow<NewsroomFeedState> = _newsroomState.asStateFlow()
 
+    private val _sportyScheduleState = MutableStateFlow<SportyScheduleState>(SportyScheduleState.Loading)
+    val sportyScheduleState: StateFlow<SportyScheduleState> = _sportyScheduleState.asStateFlow()
+
+    private val _partnerMarketplaceState = MutableStateFlow<PartnerMarketplaceState>(PartnerMarketplaceState.Loading)
+    val partnerMarketplaceState: StateFlow<PartnerMarketplaceState> = _partnerMarketplaceState.asStateFlow()
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
@@ -89,17 +106,137 @@ class VikisViewModel(
                 _statusMessage.value = "Could not sync your profile right now: ${it.localizedMessage}"
             }
         }
-        refreshNewsroom()
+        // Load cached news immediately, then auto-sync every 15 minutes
+        viewModelScope.launch {
+            val cached = liveNewsRepository.loadCached()
+            _newsroomState.value = NewsroomFeedState.Loaded(
+                siteReachable = true,
+                endpointNote = "Loaded cached feed — checking for latest stories...",
+                articles = cached.articles,
+                lastUpdatedMs = cached.lastUpdatedMs,
+                isRefreshing = true
+            )
+            refreshNewsroom(silent = true)
+            while (isActive) {
+                delay(NEWS_POLL_INTERVAL_MS)
+                refreshNewsroom(silent = true)
+            }
+        }
+        // Load cached Sporty TV matches immediately, then auto-refresh (60s when live matches exist)
+        viewModelScope.launch {
+            val cached = sportyTvRepository.loadCached()
+            if (cached.matches.isNotEmpty()) {
+                _sportyScheduleState.value = SportyScheduleState.Loaded(
+                    matches = cached.matches,
+                    lastUpdatedMs = cached.lastUpdatedMs,
+                    isRefreshing = true,
+                    note = cached.note
+                )
+            }
+            refreshSportySchedule(silent = true)
+            while (isActive) {
+                val hasLive = (_sportyScheduleState.value as? SportyScheduleState.Loaded)
+                    ?.matches?.any { it.status == MatchStatus.LIVE } == true
+                delay(if (hasLive) LIVE_MATCH_POLL_INTERVAL_MS else MATCH_IDLE_POLL_INTERVAL_MS)
+                refreshSportySchedule(silent = true)
+            }
+        }
+        // Load cached partner store goods (UgoJuli Shoe Hub + Janey Royal Collections), then sync live
+        viewModelScope.launch {
+            val cached = partnerMarketplaceRepository.loadCached()
+            if (cached.products.isNotEmpty()) {
+                _partnerMarketplaceState.value = PartnerMarketplaceState.Loaded(
+                    products = cached.products,
+                    lastUpdatedMs = cached.lastUpdatedMs,
+                    isRefreshing = true
+                )
+            }
+            refreshPartnerMarketplace(silent = true)
+        }
     }
 
     fun clearStatusMessage() {
         _statusMessage.value = null
     }
 
-    fun refreshNewsroom() {
+    fun refreshNewsroom(silent: Boolean = false) {
         viewModelScope.launch {
-            _newsroomState.value = NewsroomFeedState.Loading
-            _newsroomState.value = newsroomClient.fetchPublicNewsroom()
+            val current = _newsroomState.value as? NewsroomFeedState.Loaded
+            if (current != null) {
+                _newsroomState.value = current.copy(isRefreshing = true)
+            } else if (!silent) {
+                _newsroomState.value = NewsroomFeedState.Loading
+            }
+            try {
+                val synced = liveNewsRepository.syncLatestNews()
+                _newsroomState.value = NewsroomFeedState.Loaded(
+                    siteReachable = true,
+                    endpointNote = "Synced ${synced.articles.size} deduplicated stories across live RSS feeds & archive.",
+                    articles = synced.articles,
+                    lastUpdatedMs = synced.lastUpdatedMs,
+                    isRefreshing = false
+                )
+            } catch (e: Exception) {
+                val fallbackArticles = current?.articles.orEmpty()
+                val fallbackTs = current?.lastUpdatedMs ?: 0L
+                _newsroomState.value = NewsroomFeedState.Error(
+                    message = e.localizedMessage ?: "Unable to refresh news right now.",
+                    cachedArticles = fallbackArticles,
+                    lastUpdatedMs = fallbackTs
+                )
+            }
+        }
+    }
+
+    fun refreshSportySchedule(silent: Boolean = false) {
+        viewModelScope.launch {
+            val current = _sportyScheduleState.value as? SportyScheduleState.Loaded
+            if (current != null) {
+                _sportyScheduleState.value = current.copy(isRefreshing = true)
+            } else if (!silent) {
+                _sportyScheduleState.value = SportyScheduleState.Loading
+            }
+            try {
+                val synced = sportyTvRepository.syncMatches()
+                _sportyScheduleState.value = SportyScheduleState.Loaded(
+                    matches = synced.matches,
+                    lastUpdatedMs = synced.lastUpdatedMs,
+                    isRefreshing = false,
+                    note = synced.note
+                )
+            } catch (e: Exception) {
+                _sportyScheduleState.value = SportyScheduleState.Error(
+                    message = e.localizedMessage ?: "Unable to refresh match schedules right now.",
+                    cachedMatches = current?.matches.orEmpty(),
+                    lastUpdatedMs = current?.lastUpdatedMs ?: 0L
+                )
+            }
+        }
+    }
+
+    fun refreshPartnerMarketplace(silent: Boolean = false) {
+        viewModelScope.launch {
+            val current = _partnerMarketplaceState.value as? PartnerMarketplaceState.Loaded
+            if (current != null) {
+                _partnerMarketplaceState.value = current.copy(isRefreshing = true)
+            } else if (!silent) {
+                _partnerMarketplaceState.value = PartnerMarketplaceState.Loading
+            }
+            try {
+                val synced = partnerMarketplaceRepository.syncAllStores()
+                _partnerMarketplaceState.value = PartnerMarketplaceState.Loaded(
+                    products = synced.products,
+                    lastUpdatedMs = synced.lastUpdatedMs,
+                    isRefreshing = false,
+                    note = "${synced.products.size} live goods from UgoJuli Shoe Hub & Janey Royal Collections."
+                )
+            } catch (e: Exception) {
+                _partnerMarketplaceState.value = PartnerMarketplaceState.Error(
+                    message = e.localizedMessage ?: "Unable to load partner store goods right now.",
+                    cachedProducts = current?.products.orEmpty(),
+                    lastUpdatedMs = current?.lastUpdatedMs ?: 0L
+                )
+            }
         }
     }
 
@@ -235,5 +372,8 @@ class VikisViewModel(
     private companion object {
         const val TAG = "VikisViewModel"
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val NEWS_POLL_INTERVAL_MS = 15L * 60L * 1000L
+        const val LIVE_MATCH_POLL_INTERVAL_MS = 60L * 1000L
+        const val MATCH_IDLE_POLL_INTERVAL_MS = 5L * 60L * 1000L
     }
 }

@@ -7,6 +7,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.example.data.AudioSource
 import com.example.data.SongUpdateItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,10 +27,16 @@ data class AudioPlayerState(
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val volume: Float = 0.85f,
+    val activeSource: AudioSource = AudioSource.PRIMARY,
+    val fallbackReason: String? = null,
     val errorMessage: String? = null
 )
 
-class AudioPlayerController(context: Context) {
+class AudioPlayerController(
+    context: Context,
+    private val onFallbackToSpotify: (reason: String) -> Unit = {}
+) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var progressJob: Job? = null
@@ -39,6 +46,7 @@ class AudioPlayerController(context: Context) {
     val state: StateFlow<AudioPlayerState> = _state.asStateFlow()
 
     private val player: ExoPlayer = ExoPlayer.Builder(appContext).build().apply {
+        volume = 0.85f
         setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -68,44 +76,93 @@ class AudioPlayerController(context: Context) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val reason = "Primary stream unavailable — switched to Spotify fallback."
                 _state.update {
                     it.copy(
                         isPlaying = false,
                         isBuffering = false,
-                        errorMessage = "Could not play audio stream. Check your connection and retry."
+                        activeSource = AudioSource.SPOTIFY_FALLBACK,
+                        fallbackReason = reason,
+                        errorMessage = "Could not play primary audio stream. Using Spotify fallback."
                     )
                 }
+                onFallbackToSpotify(reason)
             }
         })
     }
 
     fun playTrack(track: SongUpdateItem, queue: List<SongUpdateItem> = emptyList()) {
-        val url = track.audioUrl ?: return
+        val url = track.audioUrl
+        if (url.isNullOrBlank()) {
+            switchToSpotifyFallback("No primary audio stream loaded for this track — switched to Spotify.")
+            return
+        }
         if (queue.isNotEmpty()) {
             playlist = queue.filter { !it.audioUrl.isNullOrBlank() }
         }
         val current = _state.value.currentTrack
-        if (current?.id == track.id && _state.value.errorMessage == null) {
+        if (current?.id == track.id &&
+            _state.value.activeSource == AudioSource.PRIMARY &&
+            _state.value.errorMessage == null
+        ) {
             togglePlayPause()
             return
         }
-        _state.value = AudioPlayerState(
-            currentTrack = track,
-            isPlaying = false,
-            isBuffering = true,
-            positionMs = 0L,
-            durationMs = 0L,
-            errorMessage = null
-        )
+        _state.update {
+            it.copy(
+                currentTrack = track,
+                isPlaying = false,
+                isBuffering = true,
+                positionMs = 0L,
+                durationMs = 0L,
+                activeSource = AudioSource.PRIMARY,
+                fallbackReason = null,
+                errorMessage = null
+            )
+        }
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.playWhenReady = true
     }
 
+    fun switchToSpotifyFallback(reason: String) {
+        stopProgressLoop()
+        player.pause()
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                activeSource = AudioSource.SPOTIFY_FALLBACK,
+                fallbackReason = reason
+            )
+        }
+        onFallbackToSpotify(reason)
+    }
+
+    fun returnToPrimarySource() {
+        _state.update {
+            it.copy(
+                activeSource = AudioSource.PRIMARY,
+                fallbackReason = null,
+                errorMessage = null
+            )
+        }
+    }
+
     fun togglePlayPause() {
-        if (_state.value.currentTrack == null) return
+        if (_state.value.currentTrack == null) {
+            switchToSpotifyFallback("No primary track loaded — playing from Spotify fallback.")
+            return
+        }
         if (_state.value.errorMessage != null) {
-            _state.update { it.copy(errorMessage = null, isBuffering = true) }
+            _state.update {
+                it.copy(
+                    errorMessage = null,
+                    fallbackReason = null,
+                    activeSource = AudioSource.PRIMARY,
+                    isBuffering = true
+                )
+            }
             player.prepare()
             player.play()
             return
@@ -113,21 +170,28 @@ class AudioPlayerController(context: Context) {
         if (player.isPlaying) {
             player.pause()
         } else {
+            _state.update { it.copy(activeSource = AudioSource.PRIMARY, fallbackReason = null) }
             player.play()
         }
     }
 
     fun playNext() {
-        val cur = _state.value.currentTrack ?: return
-        if (playlist.isEmpty()) return
+        val cur = _state.value.currentTrack
+        if (cur == null || playlist.isEmpty()) {
+            switchToSpotifyFallback("Primary playlist is empty — switched to Spotify fallback.")
+            return
+        }
         val idx = playlist.indexOfFirst { it.id == cur.id }
         val next = playlist[(idx + 1).mod(playlist.size)]
         playTrack(next)
     }
 
     fun playPrevious() {
-        val cur = _state.value.currentTrack ?: return
-        if (playlist.isEmpty()) return
+        val cur = _state.value.currentTrack
+        if (cur == null || playlist.isEmpty()) {
+            switchToSpotifyFallback("Primary playlist is empty — switched to Spotify fallback.")
+            return
+        }
         if (player.currentPosition > 4000L) {
             seekTo(0L)
             return
@@ -135,6 +199,12 @@ class AudioPlayerController(context: Context) {
         val idx = playlist.indexOfFirst { it.id == cur.id }
         val prev = playlist[(idx - 1).mod(playlist.size)]
         playTrack(prev)
+    }
+
+    fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        player.volume = clamped
+        _state.update { it.copy(volume = clamped) }
     }
 
     fun seekTo(positionMs: Long) {
@@ -148,7 +218,7 @@ class AudioPlayerController(context: Context) {
         stopProgressLoop()
         player.stop()
         player.clearMediaItems()
-        _state.value = AudioPlayerState()
+        _state.value = AudioPlayerState(volume = _state.value.volume)
     }
 
     fun release() {

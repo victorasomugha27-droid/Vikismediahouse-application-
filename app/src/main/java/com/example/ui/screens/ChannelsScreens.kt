@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,7 +75,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.example.R
+import com.example.data.AudioSource
 import com.example.data.BrandCatalog
 import com.example.data.MediaBookmark
 import com.example.data.MediaCatalog
@@ -81,10 +85,12 @@ import com.example.data.MediaChannelItem
 import com.example.data.MediaType
 import com.example.data.SongUpdateItem
 import com.example.media.AudioPlayerState
+import com.example.media.SpotifySessionState
 import com.example.ui.components.ChannelDirectoryCard
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.HonestStreamStandbyCard
 import com.example.ui.components.SmartEditorialImage
+import com.example.ui.components.SpotifyEmbedPlayer
 import com.example.ui.components.YouTubeEmbedPlayer
 import com.example.ui.components.formatDurationMs
 import com.example.ui.components.openExternalUrl
@@ -136,7 +142,8 @@ fun VikisTvScreen(
                         YouTubeEmbedPlayer(
                             videoId = ytId,
                             title = selectedChannel.title,
-                            externalUrl = selectedChannel.youtubeChannelUrl
+                            externalUrl = selectedChannel.youtubeChannelUrl,
+                            isLive = true
                         )
                         Text(
                             text = selectedChannel.subtitle,
@@ -153,16 +160,15 @@ fun VikisTvScreen(
                 )
             }
         }
-        // Quick official YouTube Live channel shortcuts
+        // Quick in-app live news channel switcher (no external browser redirects)
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(MediaCatalog.youtubeChannelShortcuts, key = { it.id }) { shortcut ->
+                items(MediaCatalog.youtubeLiveNewsChannels, key = { "quick_${it.id}" }) { liveChan ->
                     OutlinedButton(
-                        onClick = { shortcut.youtubeChannelUrl?.let { openExternalUrl(context, it) } }
+                        onClick = { selectedChannelId = liveChan.id },
+                        modifier = Modifier.testTag("quick_live_${liveChan.id}")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(shortcut.title)
+                        Text(liveChan.title.removeSuffix(" Live"))
                     }
                 }
             }
@@ -263,11 +269,17 @@ fun AudioHubScreen(
     initialTab: Int = 0,
     bookmarks: List<MediaBookmark>,
     audioState: AudioPlayerState,
+    spotifyState: SpotifySessionState,
     onPlayTrack: (SongUpdateItem, List<SongUpdateItem>) -> Unit,
     onTogglePlayPause: () -> Unit,
     onNextTrack: () -> Unit,
     onPreviousTrack: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onSwitchToSpotifyFallback: () -> Unit,
+    onReturnToPrimary: () -> Unit,
+    onConnectSpotify: () -> Unit,
+    onDisconnectSpotify: () -> Unit,
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -306,11 +318,17 @@ fun AudioHubScreen(
             MusicLoungeScreen(
                 bookmarks = bookmarks,
                 audioState = audioState,
+                spotifyState = spotifyState,
                 onPlayTrack = onPlayTrack,
                 onTogglePlayPause = onTogglePlayPause,
                 onNextTrack = onNextTrack,
                 onPreviousTrack = onPreviousTrack,
                 onSeekTo = onSeekTo,
+                onVolumeChange = onVolumeChange,
+                onSwitchToSpotifyFallback = onSwitchToSpotifyFallback,
+                onReturnToPrimary = onReturnToPrimary,
+                onConnectSpotify = onConnectSpotify,
+                onDisconnectSpotify = onDisconnectSpotify,
                 onToggleBookmark = onToggleBookmark
             )
         } else {
@@ -332,11 +350,17 @@ fun AudioHubScreen(
 private fun MusicLoungeScreen(
     bookmarks: List<MediaBookmark>,
     audioState: AudioPlayerState,
+    spotifyState: SpotifySessionState,
     onPlayTrack: (SongUpdateItem, List<SongUpdateItem>) -> Unit,
     onTogglePlayPause: () -> Unit,
     onNextTrack: () -> Unit,
     onPreviousTrack: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onSwitchToSpotifyFallback: () -> Unit,
+    onReturnToPrimary: () -> Unit,
+    onConnectSpotify: () -> Unit,
+    onDisconnectSpotify: () -> Unit,
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit
 ) {
     val ytMusicVideos = MediaCatalog.youtubeMusicVideos
@@ -364,8 +388,10 @@ private fun MusicLoungeScreen(
             )
         }
 
-        // Embedded Free Audio Player Card (Media3 ExoPlayer)
+        // Embedded Audio Player Card (Primary Media3 ExoPlayer + Automatic Spotify Fallback)
         item {
+            val isSpotifyMode = audioState.activeSource == AudioSource.SPOTIFY_FALLBACK
+            val spotifyAccent = Color(0xFF1DB954)
             val activeTrack = audioState.currentTrack ?: BrandCatalog.songUpdates.first()
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -374,69 +400,180 @@ private fun MusicLoungeScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = activeTrack.imageResId),
-                            contentDescription = activeTrack.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "FREE AUDIO PLAYER",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WarmGold,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = activeTrack.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = IvoryBright,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = audioState.errorMessage ?: "${activeTrack.artist} • ${activeTrack.genre}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Ivory.copy(alpha = 0.8f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    if (audioState.durationMs > 0L) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Slider(
-                            value = audioState.positionMs.toFloat().coerceIn(0f, audioState.durationMs.toFloat()),
-                            onValueChange = { onSeekTo(it.toLong()) },
-                            valueRange = 0f..audioState.durationMs.toFloat().coerceAtLeast(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = WarmGold,
-                                activeTrackColor = WarmGold,
-                                inactiveTrackColor = ForestGreen
-                            )
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                    // Explicit Active Playback Source Indicator
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isSpotifyMode) spotifyAccent.copy(alpha = 0.2f) else WarmGold.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, if (isSpotifyMode) spotifyAccent else WarmGold)
                         ) {
                             Text(
-                                text = formatDurationMs(audioState.positionMs),
+                                text = if (isSpotifyMode) "SPOTIFY FALLBACK" else "PRIMARY AUDIO PLAYER",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Ivory.copy(alpha = 0.72f)
-                            )
-                            Text(
-                                text = formatDurationMs(audioState.durationMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Ivory.copy(alpha = 0.72f)
+                                color = if (isSpotifyMode) Color(0xFF6CE296) else WarmGold,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                    } else {
-                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                if (isSpotifyMode) onReturnToPrimary() else onSwitchToSpotifyFallback()
+                            },
+                            border = BorderStroke(1.dp, Ivory.copy(alpha = 0.4f)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SwapHoriz,
+                                contentDescription = null,
+                                tint = IvoryBright,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isSpotifyMode) "Primary" else "Spotify",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IvoryBright
+                            )
+                        }
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (isSpotifyMode) {
+                        if (!audioState.fallbackReason.isNullOrBlank()) {
+                            Text(
+                                text = audioState.fallbackReason,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmGold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+                        Text(
+                            text = if (spotifyState.isConnected && spotifyState.currentTrackTitle.isNotBlank()) {
+                                "${spotifyState.currentTrackTitle} — ${spotifyState.currentTrackArtist}"
+                            } else {
+                                "Spotify Account: ${spotifyState.accountHintEmail}"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = IvoryBright,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                spotifyState.isConnected -> "Connected as ${spotifyState.accountDisplayName.ifBlank { spotifyState.accountHintEmail }}"
+                                spotifyState.isSessionExpired -> "Spotify session expired — reconnect to resume remote control."
+                                !spotifyState.isConfigured -> "Add SPOTIFY_CLIENT_ID in Secrets for full OAuth remote control. Embedded playlist plays below."
+                                else -> "Connect your Spotify account for remote controls, or play the embedded playlist below."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Ivory.copy(alpha = 0.8f)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SpotifyEmbedPlayer(playlistId = spotifyState.fallbackPlaylistId)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        if (spotifyState.errorMessage != null) {
+                            Text(
+                                text = spotifyState.errorMessage,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmGold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (spotifyState.isConnected) onDisconnectSpotify() else onConnectSpotify()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = spotifyAccent,
+                                    contentColor = Color.Black
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("spotify_connect_button")
+                            ) {
+                                Text(
+                                    text = when {
+                                        spotifyState.isAuthorizing -> "Connecting..."
+                                        spotifyState.isConnected -> "Disconnect Spotify"
+                                        spotifyState.isSessionExpired -> "Reconnect Spotify"
+                                        else -> "Connect Spotify"
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(id = activeTrack.imageResId),
+                                contentDescription = activeTrack.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = activeTrack.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = IvoryBright,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = audioState.errorMessage ?: "${activeTrack.artist} • ${activeTrack.genre}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Ivory.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (audioState.durationMs > 0L) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Slider(
+                                value = audioState.positionMs.toFloat().coerceIn(0f, audioState.durationMs.toFloat()),
+                                onValueChange = { onSeekTo(it.toLong()) },
+                                valueRange = 0f..audioState.durationMs.toFloat().coerceAtLeast(1f),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = WarmGold,
+                                    activeTrackColor = WarmGold,
+                                    inactiveTrackColor = ForestGreen
+                                )
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = formatDurationMs(audioState.positionMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Ivory.copy(alpha = 0.72f)
+                                )
+                                Text(
+                                    text = formatDurationMs(audioState.durationMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Ivory.copy(alpha = 0.72f)
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // Shared Playback Controls (Play/Pause, Previous, Next)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
@@ -448,11 +585,11 @@ private fun MusicLoungeScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Surface(
                             shape = CircleShape,
-                            color = WarmGold,
+                            color = if (isSpotifyMode) spotifyAccent else WarmGold,
                             modifier = Modifier
                                 .size(54.dp)
                                 .clickable {
-                                    if (audioState.currentTrack == null) {
+                                    if (!isSpotifyMode && audioState.currentTrack == null) {
                                         onPlayTrack(activeTrack, BrandCatalog.songUpdates)
                                     } else {
                                         onTogglePlayPause()
@@ -460,7 +597,8 @@ private fun MusicLoungeScreen(
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                if (audioState.isBuffering) {
+                                val showingPlay = if (isSpotifyMode) spotifyState.isPlayingRemotely else audioState.isPlaying
+                                if (!isSpotifyMode && audioState.isBuffering) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(24.dp),
                                         strokeWidth = 2.5.dp,
@@ -468,8 +606,8 @@ private fun MusicLoungeScreen(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        contentDescription = if (audioState.isPlaying) "Pause" else "Play",
+                                        imageVector = if (showingPlay) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (showingPlay) "Pause" else "Play",
                                         tint = ForestGreenDeep,
                                         modifier = Modifier.size(30.dp)
                                     )
@@ -480,6 +618,40 @@ private fun MusicLoungeScreen(
                         IconButton(onClick = onNextTrack) {
                             Icon(Icons.Filled.SkipNext, contentDescription = "Next track", tint = IvoryBright, modifier = Modifier.size(30.dp))
                         }
+                    }
+
+                    // Volume Slider (wired to ExoPlayer volume or Spotify Web API volume)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Volume",
+                            tint = Ivory.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val displayVolume = if (isSpotifyMode) spotifyState.volumePercent / 100f else audioState.volume
+                        Slider(
+                            value = displayVolume.coerceIn(0f, 1f),
+                            onValueChange = onVolumeChange,
+                            valueRange = 0f..1f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = if (isSpotifyMode) spotifyAccent else WarmGold,
+                                activeTrackColor = if (isSpotifyMode) spotifyAccent else WarmGold,
+                                inactiveTrackColor = ForestGreen
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${(displayVolume * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Ivory.copy(alpha = 0.78f)
+                        )
                     }
                 }
             }

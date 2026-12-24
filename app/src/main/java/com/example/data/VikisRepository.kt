@@ -436,4 +436,56 @@ class VikisRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun loadLatestDigestNotifications(): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/notifications"
+        return try {
+            val uid = requireUserId()
+            val notifCol = db.collection("users").document(uid).collection("notifications")
+            val digests = listOf(
+                Triple(
+                    "digest_news_aba",
+                    "Abia News Preview: Aba Artisans Spotlight",
+                    "New editorial preview stories with pictures are ready inside Abia State Newsroom."
+                ) to NotificationCategory.NEWS,
+                Triple(
+                    "digest_movies_slate",
+                    "Movies & Videos: 8 Titles Updated",
+                    "Behind-the-scenes features, documentaries, and short dramas are now listed for bookmarking."
+                ) to NotificationCategory.TV,
+                Triple(
+                    "digest_music_picks",
+                    "Music Lounge: Fresh Songs Added",
+                    "Explore 8 newly added Highlife, Afrobeats, Acoustic & Gospel track highlights."
+                ) to NotificationCategory.SYSTEM,
+                Triple(
+                    "digest_marketplace_new",
+                    "Marketplace: New Studio & Reels Services",
+                    "Podcast & Voice-Over Studio Booking plus Social Reels Packs are open for enquiry."
+                ) to NotificationCategory.MARKETPLACE
+            )
+            digests.forEach { (content, cat) ->
+                val (docId, title, body) = content
+                val docRef = notifCol.document(docId)
+                path = docRef.path
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "title" to title,
+                        "body" to body,
+                        "category" to cat.name,
+                        "read" to false,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
 }

@@ -1,5 +1,7 @@
 package com.example.data
 
+import com.example.R
+
 object BrandCatalog {
     const val BRAND_NAME = "Viki’s Media House"
     const val SLOGAN = "Inform. Educate. Entertain."
@@ -8,84 +10,73 @@ object BrandCatalog {
     const val WHATSAPP_BASE = "https://wa.me/2349017134610"
     const val MEMBERSHIP_PRICE_NGN = 2000
 
-    val tvChannels: List<MediaChannelItem> = listOf(
-        MediaChannelItem(
-            id = "tv_flagship",
-            type = MediaType.TV,
-            title = "Viki’s TV Flagship",
-            subtitle = "Prime news bulletins, civic dialogues, and southeastern Nigeria culture.",
-            scheduleOrTag = "Flagship Desk",
-            category = "General",
-            streamUrl = null
+    val homeUpdates: List<HomeUpdateItem> = listOf(
+        HomeUpdateItem(
+            id = "upd_abia_court",
+            sectionLabel = "Abia State",
+            title = "Umuahia Launches 172-Unit Estate & High Court Complex",
+            summary = "New residential apartments and a 16-hall judicial building begin construction on Finbarrs Road.",
+            imageResId = R.drawable.img_court_building,
+            dateLabel = "Umuahia",
+            targetSection = "news"
         ),
-        MediaChannelItem(
-            id = "tv_abia_newsdesk",
-            type = MediaType.TV,
-            title = "Abia State Newsdesk",
-            subtitle = "Regional briefings from Umuahia, Aba, Ohafia, and across all 17 LGAs.",
-            scheduleOrTag = "Newsroom Live Slot",
-            category = "News",
-            streamUrl = null
+        HomeUpdateItem(
+            id = "upd_ent_flytime",
+            sectionLabel = "Entertainment",
+            title = "Davido & Burna Boy Share Stage at Flytime Fest",
+            summary = "Surprise Lagos reunion highlights a landmark year alongside Wizkid’s 10 billion Spotify milestone.",
+            imageResId = R.drawable.img_concert_crowd,
+            dateLabel = "Lagos",
+            targetSection = "news"
         ),
-        MediaChannelItem(
-            id = "tv_heritage_arts",
-            type = MediaType.TV,
-            title = "Heritage & Culture TV",
-            subtitle = "Igbo storytelling, craft showcases, documentaries, and community festivals.",
-            scheduleOrTag = "Culture",
-            category = "Culture",
-            streamUrl = null
+        HomeUpdateItem(
+            id = "upd_spt_eagles",
+            sectionLabel = "Sports",
+            title = "Super Eagles Prep for 2027 AFCON Qualifiers",
+            summary = "Full coverage across Nigerian football, CAF Awards in Lagos, and European club form.",
+            imageResId = R.drawable.img_sports_arena,
+            dateLabel = "Football",
+            targetSection = "movies"
         ),
-        MediaChannelItem(
-            id = "tv_youth_forum",
-            type = MediaType.TV,
-            title = "Civic & Youth Forum",
-            subtitle = "Entrepreneurship roundtables, campus spotlights, and technology talks.",
-            scheduleOrTag = "Education",
-            category = "Education",
-            streamUrl = null
+        HomeUpdateItem(
+            id = "upd_music_drop",
+            sectionLabel = "Music Lounge",
+            title = "24 Curated Tracks Across Six Listening Rooms",
+            summary = "Afrobeats, Highlife, Gospel, Jazz, Acoustic, and Indie programming lined up for every hour.",
+            imageResId = R.drawable.img_afrobeats_stage,
+            dateLabel = "Music",
+            targetSection = "music"
+        ),
+        HomeUpdateItem(
+            id = "upd_world_climate",
+            sectionLabel = "World",
+            title = "High Seas Treaty & COP31 Global Climate Briefing",
+            summary = "Science, ocean conservation, and global technology diplomacy reports rewritten in full.",
+            imageResId = R.drawable.img_climate_earth,
+            dateLabel = "Global",
+            targetSection = "news"
+        ),
+        HomeUpdateItem(
+            id = "upd_aba_market",
+            sectionLabel = "Marketplace",
+            title = "22 Local Business & Media Service Listings",
+            summary = "Direct WhatsApp booking for sponsorships, filming, Aba leather supply, and solar partners.",
+            imageResId = R.drawable.img_market_textile,
+            dateLabel = "Commerce",
+            targetSection = "marketplace"
         )
     )
 
-    val musicChannels: List<MediaChannelItem> = listOf(
-        MediaChannelItem(
-            id = "music_afrobeats",
-            type = MediaType.MUSIC,
-            title = "Afrobeats Heritage Lounge",
-            subtitle = "Contemporary Nigerian rhythms curated for uninterrupted focus and leisure.",
-            scheduleOrTag = "Afrobeats",
-            category = "Afrobeats",
-            streamUrl = null
-        ),
-        MediaChannelItem(
-            id = "music_highlife",
-            type = MediaType.MUSIC,
-            title = "Highlife Classics",
-            subtitle = "Timeless brass, palm-wine grooves, and golden Eastern Nigerian evergreens.",
-            scheduleOrTag = "Highlife",
-            category = "Highlife",
-            streamUrl = null
-        ),
-        MediaChannelItem(
-            id = "music_gospel",
-            type = MediaType.MUSIC,
-            title = "Sunday Gospel & Praise",
-            subtitle = "Uplifting choral worship, acoustic praise, and reflective morning hymns.",
-            scheduleOrTag = "Gospel",
-            category = "Gospel",
-            streamUrl = null
-        ),
-        MediaChannelItem(
-            id = "music_acoustic",
-            type = MediaType.MUSIC,
-            title = "Midnight Acoustic & Jazz",
-            subtitle = "Warm studio sessions, soul instrumentals, and quiet evening listening.",
-            scheduleOrTag = "Acoustic",
-            category = "Jazz",
-            streamUrl = null
-        )
-    )
+    val tvChannels: List<MediaChannelItem> = MediaCatalog.tvChannels
+    val tvScheduleToday: List<TvScheduleItem> = MediaCatalog.tvScheduleToday
+    val musicChannels: List<MediaChannelItem> = MediaCatalog.musicChannels
+    val songUpdates: List<SongUpdateItem> = MediaCatalog.songUpdates
+    val editorialNewsUpdates: List<NewsroomArticle> = NewsCatalog.articles
+    val moviesAndVideos: List<MediaChannelItem> = MediaCatalog.moviesAndVideos
+    val marketplaceSpotlights: List<MarketplaceSpotlight> = MarketplaceCatalog.spotlights
+    val marketplaceOfferings: List<MarketplaceOffering> = MarketplaceCatalog.offerings
 
+    // Section 5: Radio — KEPT EXACTLY UNCHANGED as requested
     val radioStations: List<MediaChannelItem> = listOf(
         MediaChannelItem(
             id = "radio_flagship",
@@ -116,89 +107,21 @@ object BrandCatalog {
         )
     )
 
-    val moviesAndVideos: List<MediaChannelItem> = listOf(
-        MediaChannelItem(
-            id = "movie_made_in_aba",
-            type = MediaType.MOVIE,
-            title = "Made in Aba: Craft & Vision",
-            subtitle = "Feature documentary slot highlighting artisans, leatherworkers, and designers.",
-            scheduleOrTag = "Documentary",
-            category = "Documentary",
-            streamUrl = null
-        ),
-        MediaChannelItem(
-            id = "movie_civic_voices",
-            type = MediaType.MOVIE,
-            title = "Voices of the Hills",
-            subtitle = "Editorial portrait series on educators, farmers, and community leaders.",
-            scheduleOrTag = "Series",
-            category = "Documentary",
-            streamUrl = null
-        ),
-        MediaChannelItem(
-            id = "movie_cinema_shorts",
-            type = MediaType.MOVIE,
-            title = "Eastern Short Film Showcase",
-            subtitle = "Licensed independent shorts celebrating emerging regional filmmakers.",
-            scheduleOrTag = "Short Film",
-            category = "Drama",
-            streamUrl = null
-        ),
-        MediaChannelItem(
-            id = "movie_studio_sessions",
-            type = MediaType.MOVIE,
-            title = "Viki’s Studio Live Sessions",
-            subtitle = "Recorded live acoustic performances and director Q&A panels.",
-            scheduleOrTag = "Performance",
-            category = "Music Video",
-            streamUrl = null
-        )
+    val newsCategories: List<String> = listOf(
+        "All",
+        "Abia State",
+        "Nigeria",
+        "Entertainment",
+        "Sports",
+        "World"
     )
 
-    val marketplaceOfferings: List<MarketplaceOffering> = listOf(
-        MarketplaceOffering(
-            id = "svc_advertising",
-            category = EnquiryCategory.ADVERTISING,
-            title = "Broadcast & Digital Sponsorships",
-            description = "Feature your brand across Viki’s TV segments, Radio slots, and Abia State News banners.",
-            priceNote = "Custom campaign quote via WhatsApp",
-            turnaround = "24–48 hr onboarding"
-        ),
-        MarketplaceOffering(
-            id = "svc_event_coverage",
-            category = EnquiryCategory.EVENT_COVERAGE,
-            title = "Event Coverage & Video Production",
-            description = "Multi-camera filming, highlights editing, and press distribution for summits and celebrations.",
-            priceNote = "Request package rate",
-            turnaround = "Booking required"
-        ),
-        MarketplaceOffering(
-            id = "svc_jingles",
-            category = EnquiryCategory.JINGLES_AUDIO,
-            title = "Radio & TV Jingle Production",
-            description = "Scriptwriting, voice-over recording, and mastered commercial jingles tailored for regional audiences.",
-            priceNote = "Quote by duration",
-            turnaround = "3–5 business days"
-        ),
-        MarketplaceOffering(
-            id = "svc_digital_pr",
-            category = EnquiryCategory.DIGITAL_PR,
-            title = "Editorial PR & Press Releases",
-            description = "Structured public announcements, founder profiles, and verified press desk publication.",
-            priceNote = "Per-release pricing",
-            turnaround = "48 hr editorial review"
-        ),
-        MarketplaceOffering(
-            id = "svc_marketplace",
-            category = EnquiryCategory.MARKETPLACE_LISTING,
-            title = "Local Marketplace Listing",
-            description = "Promote verified Abia State businesses, artisan workshops, and community services to members.",
-            priceNote = "Listing enquiry open",
-            turnaround = "Reviewed by desk"
-        )
+    val memberPerks: List<String> = listOf(
+        "1-month free trial before ₦2,000/month renewal",
+        "Synced bookmarks across TV, Music Lounge, Movies & News",
+        "Priority desk review on Marketplace & Service enquiries",
+        "Weekly Abia State editorial digest right in your inbox"
     )
-
-    val newsCategories: List<String> = listOf("All", "Governance", "Business", "Umuahia", "Aba", "Culture")
 
     val setupChecklist: List<ConfigCheckItem> = listOf(
         ConfigCheckItem(
@@ -227,9 +150,9 @@ object BrandCatalog {
         ),
         ConfigCheckItem(
             title = "Public Newsroom JSON API Feed",
-            statusLabel = "Pending",
+            statusLabel = "Optional",
             isConfigured = false,
-            detail = "Currently checks reachability of vikis-media-house-2cf.pages.dev and opens the public website directly. Provide a structured JSON/RSS feed endpoint for native article sync."
+            detail = "Probes vikis-media-house-2cf.pages.dev and serves the curated 30-story newsroom with end-of-article source credits until /api/news.json is published."
         ),
         ConfigCheckItem(
             title = "Remote Push Notifications (FCM)",

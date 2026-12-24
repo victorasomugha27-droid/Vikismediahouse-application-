@@ -67,15 +67,15 @@ fun MoreHubScreen(
     val items = listOf(
         MoreMenuItem(
             id = "movies",
-            title = "Movies & Videos",
-            subtitle = "Documentaries, short films & studio sessions",
+            title = "Movies & News Videos",
+            subtitle = "${BrandCatalog.moviesAndVideos.size} news briefings, documentaries & short films",
             icon = Icons.Filled.Movie,
             onClick = onNavigateMovies
         ),
         MoreMenuItem(
             id = "marketplace",
             title = "Marketplace & Services",
-            subtitle = "Adverts, event coverage, jingles & digital PR",
+            subtitle = "${BrandCatalog.marketplaceOfferings.size} services, spotlights & business listings",
             icon = Icons.Filled.Storefront,
             onClick = onNavigateMarketplace
         ),

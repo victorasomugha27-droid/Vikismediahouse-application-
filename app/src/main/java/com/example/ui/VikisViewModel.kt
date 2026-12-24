@@ -208,6 +208,16 @@ class VikisViewModel(
         }
     }
 
+    fun loadLatestDigest() {
+        viewModelScope.launch {
+            _isActionLoading.value = true
+            repository.loadLatestDigestNotifications()
+                .onSuccess { _statusMessage.value = "Latest editorial digest loaded into your inbox." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to load digest." }
+            _isActionLoading.value = false
+        }
+    }
+
     private suspend fun handleStreamError(
         streamName: String,
         error: Throwable,

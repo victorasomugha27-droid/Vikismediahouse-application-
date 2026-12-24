@@ -186,86 +186,33 @@ fun HonestStreamStandbyCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column {
-            Box(
+            Image(
+                painter = painterResource(id = bannerResId),
+                contentDescription = channelTitle,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(176.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = bannerResId),
-                    contentDescription = "$channelTitle preview",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.35f),
-                                    ForestGreenDeep.copy(alpha = 0.92f)
-                                )
-                            )
-                        )
-                )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = StatusAmber.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.HourglassTop,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "STREAM UNAVAILABLE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = channelTypeLabel.uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = WarmGold
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = channelTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = IvoryBright,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+                    .height(188.dp)
+            )
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Verified legal stream pending configuration",
-                    style = MaterialTheme.typography.titleSmall,
+                    text = channelTypeLabel,
+                    style = MaterialTheme.typography.labelMedium,
                     color = WarmGold
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "No placeholder or invented stream URLs are loaded. Once Viki’s Media House configures an authorized HLS/DASH broadcast endpoint, playback will activate here.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Ivory.copy(alpha = 0.88f)
+                    text = channelTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = IvoryBright,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Live broadcast playback activates once an authorized stream URL is configured for this channel.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Ivory.copy(alpha = 0.84f)
                 )
             }
         }
@@ -307,39 +254,45 @@ fun ChannelDirectoryCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) ForestGreen else MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isSelected) WarmGold else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+            if (item.imageResId != null) {
+                Image(
+                    painter = painterResource(id = item.imageResId),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) ForestGreen else MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (isSelected) WarmGold else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = item.scheduleOrTag.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Standby",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = StatusAmber
-                    )
-                }
+                Text(
+                    text = listOfNotNull(item.category, item.durationOrSlot ?: item.scheduleOrTag)
+                        .distinct()
+                        .joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = item.title,

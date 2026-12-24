@@ -473,6 +473,8 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                 NotificationsScreen(
                                     notificationsState = notificationsState,
                                     profile = profile,
+                                    isActionLoading = isActionLoading,
+                                    onLoadLatestDigest = { viewModel.loadLatestDigest() },
                                     onToggleRead = { id, read -> viewModel.toggleNotificationRead(id, read) },
                                     onDeleteNotification = { id -> viewModel.deleteNotification(id) },
                                     onUpdatePreferences = { tv, news, radio, mem ->
@@ -485,6 +487,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     profileState = profileState,
                                     bookmarks = bookmarks,
                                     enquiries = enquiries,
+                                    unreadCount = unreadCount,
                                     isActionLoading = isActionLoading,
                                     onStartTrial = { viewModel.activateFreeTrial() },
                                     onLogPaymentEnquiry = {

@@ -51,6 +51,8 @@ import com.example.ui.theme.WarmGold
 fun NotificationsScreen(
     notificationsState: UiState<List<UserNotification>>,
     profile: UserProfile?,
+    isActionLoading: Boolean,
+    onLoadLatestDigest: () -> Unit,
     onToggleRead: (String, Boolean) -> Unit,
     onDeleteNotification: (String) -> Unit,
     onUpdatePreferences: (Boolean, Boolean, Boolean, Boolean) -> Unit,
@@ -63,10 +65,30 @@ fun NotificationsScreen(
     ) {
         item {
             EditorialSectionHeader(
-                eyebrow = "Section 8 • Alerts & Preferences",
+                eyebrow = "Alerts & Preferences",
                 title = "Notifications",
-                subtitle = "In-app inbox synced to your account. Remote push alerts (FCM) require Firebase Console setup."
+                subtitle = "In-app inbox synced to your account. Remote push alerts require FCM setup."
             )
+        }
+
+        // Load Latest Editorial Digest Action
+        item {
+            androidx.compose.material3.OutlinedButton(
+                onClick = onLoadLatestDigest,
+                enabled = !isActionLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("load_digest_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DoneAll,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Load Latest Editorial Updates")
+            }
         }
 
         // Persisted Alert Preferences Card

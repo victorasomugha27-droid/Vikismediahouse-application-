@@ -119,7 +119,7 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Editorial Masthead Hero
+        // Editorial Masthead Hero (Pure photograph, zero overlays)
         item {
             Card(
                 modifier = Modifier
@@ -130,50 +130,16 @@ fun HomeScreen(
                 colors = CardDefaults.cardColors(containerColor = ForestGreenDeep),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(228.dp)
-                ) {
+                Column {
                     Image(
                         painter = painterResource(id = R.drawable.img_hero_studio),
                         contentDescription = "Viki's Media House studio broadcast",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(204.dp)
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colorStops = arrayOf(
-                                        0.0f to Color.Black.copy(alpha = 0.2f),
-                                        0.45f to ForestGreenDeep.copy(alpha = 0.65f),
-                                        1.0f to ForestGreenDeep.copy(alpha = 0.96f)
-                                    )
-                                )
-                            )
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = WarmGold,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            text = "WELCOME, ${greetingName.uppercase()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ForestGreenDeep,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(18.dp)
-                    ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Text(
                             text = BrandCatalog.SLOGAN.uppercase(),
                             style = MaterialTheme.typography.labelMedium,
@@ -188,7 +154,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Explore channels, newsroom & member services",
+                                text = "Abia State, Nigeria, entertainment, sports & world coverage",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Ivory.copy(alpha = 0.88f),
                                 modifier = Modifier.weight(1f)
@@ -206,42 +172,85 @@ fun HomeScreen(
             }
         }
 
-        // Honest Broadcast & Newsroom Status Strip
+        // Content Snapshot Counts
         item {
-            val newsStatusColor = when (newsroomState) {
-                is NewsroomFeedState.Loaded -> if (newsroomState.siteReachable) StatusLiveGreen else StatusAmber
-                is NewsroomFeedState.Error -> StatusAmber
-                is NewsroomFeedState.Loading -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            val newsStatusText = when (newsroomState) {
-                is NewsroomFeedState.Loaded -> if (newsroomState.articles.isNotEmpty()) {
-                    "Newsroom API: ${newsroomState.articles.size} live stories"
-                } else if (newsroomState.siteReachable) {
-                    "Newsroom site online (JSON API pending)"
-                } else {
-                    "Newsroom unreachable right now"
-                }
-                is NewsroomFeedState.Error -> "Newsroom offline / retry"
-                is NewsroomFeedState.Loading -> "Checking Abia newsroom..."
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StatusChipCard(
-                    label = "Live Streams",
-                    value = "Pending URLs",
-                    dotColor = StatusAmber,
-                    onClick = onNavigateTv,
-                    modifier = Modifier.weight(1f)
+                SnapshotCountPill("${BrandCatalog.editorialNewsUpdates.size}", "News", onNavigateNews, Modifier.weight(1f))
+                SnapshotCountPill("${BrandCatalog.moviesAndVideos.size}", "Videos", onNavigateMovies, Modifier.weight(1f))
+                SnapshotCountPill("${BrandCatalog.songUpdates.size}", "Songs", onNavigateMusic, Modifier.weight(1f))
+                SnapshotCountPill("${BrandCatalog.tvChannels.size}", "TV", onNavigateTv, Modifier.weight(1f))
+                SnapshotCountPill("${BrandCatalog.marketplaceOfferings.size}", "Market", onNavigateMarketplace, Modifier.weight(1f))
+            }
+        }
+
+        // Latest Updates Carousel (Pure photos, clean editorial text below)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                EditorialSectionHeader(
+                    eyebrow = "Editorial Desk",
+                    title = "Latest Stories & Updates",
+                    subtitle = "Across news, cinema, music, broadcast, and local commerce."
                 )
-                StatusChipCard(
-                    label = "Abia News",
-                    value = newsStatusText.removePrefix("Newsroom "),
-                    dotColor = newsStatusColor,
-                    onClick = onNavigateNews,
-                    modifier = Modifier.weight(1f)
-                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(BrandCatalog.homeUpdates, key = { it.id }) { upd ->
+                        Card(
+                            modifier = Modifier
+                                .width(272.dp)
+                                .clickable {
+                                    when (upd.targetSection) {
+                                        "news" -> onNavigateNews()
+                                        "movies" -> onNavigateMovies()
+                                        "music" -> onNavigateMusic()
+                                        "tv" -> onNavigateTv()
+                                        "marketplace" -> onNavigateMarketplace()
+                                        else -> onNavigateTv()
+                                    }
+                                }
+                                .testTag("home_update_${upd.id}"),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column {
+                                Image(
+                                    painter = painterResource(id = upd.imageResId),
+                                    contentDescription = upd.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(142.dp)
+                                )
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(
+                                        text = upd.sectionLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = upd.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = upd.summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -378,19 +387,19 @@ fun HomeScreen(
                     )
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "ABIA STATE NEWSROOM",
+                            text = "NEWSROOM",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.tertiary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Regional Journalism & Public Website",
+                            text = "Abia, Nigeria & World Dispatches",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Connected read-only to vikis-media-house-2cf.pages.dev without modifying your existing website.",
+                            text = "${BrandCatalog.editorialNewsUpdates.size} stories spanning local governance, economy, entertainment, sports, and global news with original source credit.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -492,6 +501,39 @@ private fun SectionHubCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SnapshotCountPill(
+    count: String,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
     }
 }

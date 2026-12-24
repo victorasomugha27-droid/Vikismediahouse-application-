@@ -68,6 +68,7 @@ fun AccountScreen(
     profileState: UiState<UserProfile?>,
     bookmarks: List<MediaBookmark>,
     enquiries: List<ServiceEnquiry>,
+    unreadCount: Int,
     isActionLoading: Boolean,
     onStartTrial: () -> Unit,
     onLogPaymentEnquiry: () -> Unit,
@@ -86,9 +87,9 @@ fun AccountScreen(
     ) {
         item {
             EditorialSectionHeader(
-                eyebrow = "Section 9 • Member Profile",
+                eyebrow = "Member Profile",
                 title = "Account & Membership",
-                subtitle = "Manage your Google-authenticated profile, 1-month trial, and payment enquiries."
+                subtitle = "Manage your profile, 1-month trial, saved items, and payment enquiries."
             )
         }
 
@@ -150,6 +151,55 @@ fun AccountScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Member Activity Summary
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MemberStatCard(count = bookmarks.size.toString(), label = "Saved Items", modifier = Modifier.weight(1f))
+                MemberStatCard(count = enquiries.size.toString(), label = "Enquiries", modifier = Modifier.weight(1f))
+                MemberStatCard(count = unreadCount.toString(), label = "Unread Alerts", modifier = Modifier.weight(1f))
+            }
+        }
+
+        // Member Perks Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Included With Membership",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    BrandCatalog.memberPerks.forEach { perk ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = StatusLiveGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = perk,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -425,6 +475,37 @@ fun AccountScreen(
                 Text("Sign Out", color = MaterialTheme.colorScheme.error)
             }
             Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun MemberStatCard(
+    count: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

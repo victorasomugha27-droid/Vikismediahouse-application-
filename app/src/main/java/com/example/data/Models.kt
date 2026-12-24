@@ -130,7 +130,30 @@ data class MediaChannelItem(
     val subtitle: String,
     val scheduleOrTag: String,
     val category: String,
-    val streamUrl: String? = null // Always null until verified legal stream is configured
+    val streamUrl: String? = null, // Always null until verified legal stream is configured
+    val imageResId: Int? = null,
+    val durationOrSlot: String? = null,
+    val badge: String? = null
+)
+
+data class TvScheduleItem(
+    val id: String,
+    val timeSlot: String,
+    val title: String,
+    val desk: String,
+    val summary: String,
+    val imageResId: Int
+)
+
+data class SongUpdateItem(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val genre: String,
+    val duration: String,
+    val releaseLabel: String,
+    val mood: String,
+    val imageResId: Int
 )
 
 data class MarketplaceOffering(
@@ -139,15 +162,43 @@ data class MarketplaceOffering(
     val title: String,
     val description: String,
     val priceNote: String,
-    val turnaround: String
+    val turnaround: String,
+    val imageResId: Int? = null,
+    val badge: String? = null
+)
+
+data class MarketplaceSpotlight(
+    val id: String,
+    val title: String,
+    val location: String,
+    val categoryLabel: String,
+    val summary: String,
+    val imageResId: Int,
+    val enquiryCategory: EnquiryCategory
+)
+
+data class HomeUpdateItem(
+    val id: String,
+    val sectionLabel: String,
+    val title: String,
+    val summary: String,
+    val imageResId: Int,
+    val dateLabel: String,
+    val targetSection: String
 )
 
 data class NewsroomArticle(
     val id: String,
     val title: String,
     val summary: String,
+    val fullBody: String = "",
     val category: String,
-    val sourceUrl: String
+    val sourceName: String = "",
+    val sourceUrl: String,
+    val imageResId: Int? = null,
+    val publishedLabel: String = "",
+    val readTime: String = "",
+    val isEditorialPreview: Boolean = false
 )
 
 sealed interface NewsroomFeedState {

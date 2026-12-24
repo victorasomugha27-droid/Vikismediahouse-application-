@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Viki\'s Media</string>
+    <string name="brand_full_name">Viki’s Media House</string>
+    <string name="brand_slogan">Inform. Educate. Entertain.</string>
+    <string name="brand_logo_url">https://vikis-media-house-2cf.pages.dev/brand/vikis-emblem-clean.png</string>
+    <string name="public_news_site_url">https://vikis-media-house-2cf.pages.dev</string>
+    <string name="whatsapp_enquiry_base">https://wa.me/2349017134610</string>
+    <string name="whatsapp_number_display">+234 901 713 4610</string>
+    <string name="membership_price_label">₦2,000 / month</string>
+    <string name="membership_trial_label">1-Month Free Trial</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_tv">TV</string>
+    <string name="nav_news">News</string>
+    <string name="nav_audio">Audio</string>
+    <string name="nav_more">More</string>
+    <string name="stream_unavailable_title">Verified Stream Pending Configuration</string>
+    <string name="stream_unavailable_body">Live playback is intentionally paused until an authorized, legal HLS/DASH broadcast URL is configured by Viki’s Media House. No placeholder streams are used.</string>
+    <string name="payment_unconfirmed_note">Payment is never marked confirmed in-app until a real payment provider webhook (such as Paystack or Flutterwave) verifies your transaction.</string>
+</resources>

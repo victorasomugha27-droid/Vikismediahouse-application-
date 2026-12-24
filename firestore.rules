@@ -1,0 +1,218 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.membershipStatus is string &&
+        data.membershipStatus in ['FREE', 'TRIAL_ACTIVE', 'PAYMENT_ENQUIRY_SENT'] &&
+        (!('trialStartedAt' in data) || isValidTimestamp(data.trialStartedAt)) &&
+        data.prefTvAlerts is bool &&
+        data.prefNewsAlerts is bool &&
+        data.prefRadioAlerts is bool &&
+        data.prefMembershipAlerts is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMediaBookmark(data, userId) {
+      return data.userId == userId &&
+        data.mediaId is string && data.mediaId.size() >= 1 && data.mediaId.size() <= 80 &&
+        data.mediaType is string &&
+        data.mediaType in ['TV', 'MUSIC', 'RADIO', 'MOVIE', 'NEWS', 'SERVICE'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.subtitle is string && data.subtitle.size() <= 200 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceEnquiry(data, userId) {
+      return data.userId == userId &&
+        data.category is string &&
+        data.category in ['MEMBERSHIP_PAYMENT', 'ADVERTISING', 'EVENT_COVERAGE', 'JINGLES_AUDIO', 'DIGITAL_PR', 'MARKETPLACE_LISTING'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.details is string && data.details.size() >= 4 && data.details.size() <= 1000 &&
+        (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 32)) &&
+        data.status == 'SUBMITTED_PENDING_REVIEW' &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserNotification(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+        data.category is string &&
+        data.category in ['NEWS', 'TV', 'RADIO', 'MEMBERSHIP', 'MARKETPLACE', 'SYSTEM'] &&
+        data.read is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'membershipStatus',
+          'prefTvAlerts', 'prefNewsAlerts', 'prefRadioAlerts', 'prefMembershipAlerts',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'email', 'photoUrl',
+          'membershipStatus', 'trialStartedAt',
+          'prefTvAlerts', 'prefNewsAlerts', 'prefRadioAlerts', 'prefMembershipAlerts',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().membershipStatus == 'FREE' &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            // Action: Update profile details or alert preferences
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoUrl',
+              'prefTvAlerts', 'prefNewsAlerts', 'prefRadioAlerts', 'prefMembershipAlerts',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            // Action: Start 1-month free trial (only once from FREE)
+            existing().membershipStatus == 'FREE' &&
+            incoming().membershipStatus == 'TRIAL_ACTIVE' &&
+            !('trialStartedAt' in existing()) &&
+            ('trialStartedAt' in incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'membershipStatus', 'trialStartedAt', 'updatedAt'
+            ])
+          ) ||
+          (
+            // Action: Mark payment enquiry sent (never marks payment confirmed)
+            existing().membershipStatus in ['FREE', 'TRIAL_ACTIVE', 'PAYMENT_ENQUIRY_SENT'] &&
+            incoming().membershipStatus == 'PAYMENT_ENQUIRY_SENT' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'membershipStatus', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isOwner(userId) && isValidId(bookmarkId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(bookmarkId) &&
+          incoming().keys().hasAll([
+            'userId', 'mediaId', 'mediaType', 'title', 'subtitle', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'mediaId', 'mediaType', 'title', 'subtitle', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidMediaBookmark(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(bookmarkId) &&
+          isValidMediaBookmark(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().mediaId == existing().mediaId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(bookmarkId);
+      }
+
+      match /enquiries/{enquiryId} {
+        allow get: if isOwner(userId) && isValidId(enquiryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(enquiryId) &&
+          incoming().keys().hasAll([
+            'userId', 'category', 'title', 'details', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'category', 'title', 'details', 'contactPhone', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidServiceEnquiry(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(enquiryId) &&
+          isValidServiceEnquiry(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().category == existing().category &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'details', 'contactPhone', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(enquiryId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(notificationId) &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidUserNotification(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(notificationId) &&
+          isValidUserNotification(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+    }
+  }
+}

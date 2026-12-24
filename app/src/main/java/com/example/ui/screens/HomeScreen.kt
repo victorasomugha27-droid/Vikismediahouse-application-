@@ -1,0 +1,497 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.BrandCatalog
+import com.example.data.MediaBookmark
+import com.example.data.MembershipStatus
+import com.example.data.NewsroomFeedState
+import com.example.data.UiState
+import com.example.data.UserProfile
+import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.MembershipPromoCard
+import com.example.ui.theme.ForestGreen
+import com.example.ui.theme.ForestGreenDeep
+import com.example.ui.theme.Ivory
+import com.example.ui.theme.IvoryBright
+import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusLiveGreen
+import com.example.ui.theme.WarmGold
+
+private data class QuickSectionTile(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit
+)
+
+@Composable
+fun HomeScreen(
+    profileState: UiState<UserProfile?>,
+    bookmarksState: UiState<List<MediaBookmark>>,
+    newsroomState: NewsroomFeedState,
+    unreadCount: Int,
+    isActionLoading: Boolean,
+    onStartTrial: () -> Unit,
+    onNavigateTv: () -> Unit,
+    onNavigateMusic: () -> Unit,
+    onNavigateNews: () -> Unit,
+    onNavigateRadio: () -> Unit,
+    onNavigateMovies: () -> Unit,
+    onNavigateMarketplace: () -> Unit,
+    onNavigateNotifications: () -> Unit,
+    onNavigateAccount: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val profile = (profileState as? UiState.Success)?.data
+    val status = MembershipStatus.fromRaw(profile?.membershipStatus)
+    val greetingName = profile?.displayName?.split(" ")?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Member"
+    val bookmarks = (bookmarksState as? UiState.Success)?.data.orEmpty()
+
+    val tiles = listOf(
+        QuickSectionTile("tv", "Viki’s TV", "Channels", Icons.Filled.LiveTv, onNavigateTv),
+        QuickSectionTile("music", "Music Lounge", "Curated", Icons.Filled.LibraryMusic, onNavigateMusic),
+        QuickSectionTile("news", "Abia News", "Newsroom", Icons.Filled.Newspaper, onNavigateNews),
+        QuickSectionTile("radio", "Radio", "Stations", Icons.Filled.Podcasts, onNavigateRadio),
+        QuickSectionTile("movies", "Movies", "Videos", Icons.Filled.Movie, onNavigateMovies),
+        QuickSectionTile("market", "Marketplace", "Services", Icons.Filled.Storefront, onNavigateMarketplace),
+        QuickSectionTile(
+            "alerts",
+            "Notifications",
+            if (unreadCount > 0) "$unreadCount unread" else "Inbox",
+            Icons.Filled.Notifications,
+            onNavigateNotifications
+        ),
+        QuickSectionTile("account", "Account", status.label.take(14), Icons.Filled.AccountCircle, onNavigateAccount)
+    )
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        // Editorial Masthead Hero
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onNavigateTv)
+                    .testTag("home_hero_card"),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = ForestGreenDeep),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(228.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_hero_studio),
+                        contentDescription = "Viki's Media House studio broadcast",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.Black.copy(alpha = 0.2f),
+                                        0.45f to ForestGreenDeep.copy(alpha = 0.65f),
+                                        1.0f to ForestGreenDeep.copy(alpha = 0.96f)
+                                    )
+                                )
+                            )
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = WarmGold,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(16.dp)
+                    ) {
+                        Text(
+                            text = "WELCOME, ${greetingName.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ForestGreenDeep,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(18.dp)
+                    ) {
+                        Text(
+                            text = BrandCatalog.SLOGAN.uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = WarmGold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Inside Viki’s Media House",
+                            style = MaterialTheme.typography.displayMedium,
+                            color = IvoryBright
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Explore channels, newsroom & member services",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Ivory.copy(alpha = 0.88f),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = WarmGold,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Honest Broadcast & Newsroom Status Strip
+        item {
+            val newsStatusColor = when (newsroomState) {
+                is NewsroomFeedState.Loaded -> if (newsroomState.siteReachable) StatusLiveGreen else StatusAmber
+                is NewsroomFeedState.Error -> StatusAmber
+                is NewsroomFeedState.Loading -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val newsStatusText = when (newsroomState) {
+                is NewsroomFeedState.Loaded -> if (newsroomState.articles.isNotEmpty()) {
+                    "Newsroom API: ${newsroomState.articles.size} live stories"
+                } else if (newsroomState.siteReachable) {
+                    "Newsroom site online (JSON API pending)"
+                } else {
+                    "Newsroom unreachable right now"
+                }
+                is NewsroomFeedState.Error -> "Newsroom offline / retry"
+                is NewsroomFeedState.Loading -> "Checking Abia newsroom..."
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StatusChipCard(
+                    label = "Live Streams",
+                    value = "Pending URLs",
+                    dotColor = StatusAmber,
+                    onClick = onNavigateTv,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusChipCard(
+                    label = "Abia News",
+                    value = newsStatusText.removePrefix("Newsroom "),
+                    dotColor = newsStatusColor,
+                    onClick = onNavigateNews,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // All 9 Sections Quick Grid (2 columns x 4 rows)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                EditorialSectionHeader(
+                    eyebrow = "Directory",
+                    title = "Explore Every Desk",
+                    subtitle = "Direct access to broadcast, newsroom, cinema, services & account."
+                )
+                tiles.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { tile ->
+                            SectionHubCard(
+                                tile = tile,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Saved Watchlist Preview (Firestore)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                EditorialSectionHeader(
+                    eyebrow = "Your Library",
+                    title = "Saved Items",
+                    actionLabel = "View Account",
+                    onActionClick = onNavigateAccount
+                )
+                if (bookmarks.isEmpty()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bookmark,
+                                contentDescription = null,
+                                tint = WarmGold,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Bookmark any TV channel, radio station, movie, or news story to keep it synced to your account.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(bookmarks.take(8), key = { it.id }) { bm ->
+                            Card(
+                                modifier = Modifier.width(210.dp),
+                                shape = MaterialTheme.shapes.medium,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(
+                                        text = bm.mediaType,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = bm.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = bm.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Membership Promo Banner
+        item {
+            MembershipPromoCard(
+                statusLabel = status.label,
+                isTrialAvailable = status == MembershipStatus.FREE && profile?.trialStartedAt == null,
+                isLoading = isActionLoading,
+                onStartTrial = onStartTrial,
+                onOpenAccountOrEnquiry = onNavigateAccount
+            )
+        }
+
+        // Featured Abia State Newsroom Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onNavigateNews)
+                    .testTag("home_news_banner"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_abia_newsroom),
+                        contentDescription = "Abia State Newsroom",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(132.dp)
+                    )
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "ABIA STATE NEWSROOM",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Regional Journalism & Public Website",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Connected read-only to vikis-media-house-2cf.pages.dev without modifying your existing website.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusChipCard(
+    label: String,
+    value: String,
+    dotColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(dotColor, shape = RoundedCornerShape(50))
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionHubCard(
+    tile: QuickSectionTile,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .clickable(onClick = tile.onClick)
+            .testTag("hub_tile_${tile.id}"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(38.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = ForestGreen
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = tile.icon,
+                        contentDescription = null,
+                        tint = WarmGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tile.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tile.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}

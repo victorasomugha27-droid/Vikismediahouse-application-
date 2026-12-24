@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Viki's Media House member profile, membership trial status, and alert preferences. Client writes cannot confirm paid subscriptions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "User display name (1..100 chars)." },
+        "email": { "type": "string", "description": "Optional verified email from Google Sign-In (0..150 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional Google profile photo URL (0..500 chars)." },
+        "membershipStatus": {
+          "type": "string",
+          "enum": ["FREE", "TRIAL_ACTIVE", "PAYMENT_ENQUIRY_SENT"],
+          "description": "Self-managed membership state. Paid confirmation requires a verified server-side payment provider webhook."
+        },
+        "trialStartedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when user activated the 1-month free trial." },
+        "prefTvAlerts": { "type": "boolean", "description": "Enable Viki's TV live broadcast alerts." },
+        "prefNewsAlerts": { "type": "boolean", "description": "Enable Abia State Newsroom alerts." },
+        "prefRadioAlerts": { "type": "boolean", "description": "Enable Radio and Music Lounge alerts." },
+        "prefMembershipAlerts": { "type": "boolean", "description": "Enable membership and trial reminders." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable server creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "membershipStatus", "prefTvAlerts", "prefNewsAlerts", "prefRadioAlerts", "prefMembershipAlerts", "createdAt", "updatedAt"]
+    },
+    "MediaBookmark": {
+      "title": "MediaBookmark",
+      "description": "Saved TV channel, music channel, radio station, movie, news article, or service item owned by the signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "mediaId": { "type": "string", "description": "Stable item key (1..80 chars)." },
+        "mediaType": {
+          "type": "string",
+          "enum": ["TV", "MUSIC", "RADIO", "MOVIE", "NEWS", "SERVICE"],
+          "description": "Section category of the bookmarked item."
+        },
+        "title": { "type": "string", "description": "Bookmark display title (1..120 chars)." },
+        "subtitle": { "type": "string", "description": "Short description or channel tagline (0..200 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable server creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "mediaId", "mediaType", "title", "subtitle", "createdAt", "updatedAt"]
+    },
+    "ServiceEnquiry": {
+      "title": "ServiceEnquiry",
+      "description": "Marketplace/service enquiry or membership payment enquiry log submitted by the user before server verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "category": {
+          "type": "string",
+          "enum": ["MEMBERSHIP_PAYMENT", "ADVERTISING", "EVENT_COVERAGE", "JINGLES_AUDIO", "DIGITAL_PR", "MARKETPLACE_LISTING"],
+          "description": "Type of enquiry submitted."
+        },
+        "title": { "type": "string", "description": "Short enquiry subject (2..120 chars)." },
+        "details": { "type": "string", "description": "Enquiry message body (4..1000 chars)." },
+        "contactPhone": { "type": "string", "description": "Optional WhatsApp/phone number (0..32 chars)." },
+        "status": {
+          "type": "string",
+          "enum": ["SUBMITTED_PENDING_REVIEW"],
+          "description": "Always submitted pending manual or webhook verification; client cannot confirm payment."
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable server creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "category", "title", "details", "status", "createdAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "In-app notification entry for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Notification headline (1..120 chars)." },
+        "body": { "type": "string", "description": "Notification message body (1..500 chars)." },
+        "category": {
+          "type": "string",
+          "enum": ["NEWS", "TV", "RADIO", "MEMBERSHIP", "MARKETPLACE", "SYSTEM"],
+          "description": "Notification category."
+        },
+        "read": { "type": "boolean", "description": "Whether the user has read the notification." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable server creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "title", "body", "category", "read", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Member profile document isolated strictly to the owning Firebase Auth UID."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/MediaBookmark" },
+      "description": "User's saved channels, news stories, movies, and services."
+    },
+    "/users/{userId}/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/ServiceEnquiry" },
+      "description": "User's marketplace service requests and payment enquiries pending verification."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "User's in-app notification inbox."
+    }
+  }
+}

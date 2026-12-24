@@ -1,0 +1,518 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.auth.signOutUser
+import com.example.data.BrandCatalog
+import com.example.data.MediaType
+import com.example.data.NewsroomClient
+import com.example.data.UiState
+import com.example.data.VikisRepository
+import com.example.ui.VikisViewModel
+import com.example.ui.components.BrandEmblem
+import com.example.ui.screens.AccountScreen
+import com.example.ui.screens.AudioHubScreen
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MarketplaceScreen
+import com.example.ui.screens.MoreHubScreen
+import com.example.ui.screens.MoviesScreen
+import com.example.ui.screens.NewsroomScreen
+import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.VikisTvScreen
+import com.example.ui.theme.ForestGreen
+import com.example.ui.theme.ForestGreenDeep
+import com.example.ui.theme.IvoryBright
+import com.example.ui.theme.VikisMediaTheme
+import com.example.ui.theme.WarmGold
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+
+private object AppRoutes {
+    const val HOME = "home"
+    const val TV = "tv"
+    const val NEWS = "news"
+    const val AUDIO_MUSIC = "audio_music"
+    const val AUDIO_RADIO = "audio_radio"
+    const val MORE = "more"
+    const val MOVIES = "movies"
+    const val MARKETPLACE = "marketplace"
+    const val NOTIFICATIONS = "notifications"
+    const val ACCOUNT = "account"
+}
+
+private data class TopLevelDestination(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
+
+private val topLevelDestinations = listOf(
+    TopLevelDestination(AppRoutes.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home),
+    TopLevelDestination(AppRoutes.TV, "TV", Icons.Filled.LiveTv, Icons.Outlined.LiveTv),
+    TopLevelDestination(AppRoutes.NEWS, "News", Icons.Filled.Newspaper, Icons.Outlined.Newspaper),
+    TopLevelDestination(AppRoutes.AUDIO_MUSIC, "Audio", Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic),
+    TopLevelDestination(AppRoutes.MORE, "More", Icons.Filled.GridView, Icons.Outlined.GridView)
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            VikisMediaTheme {
+                VikisMediaRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun VikisMediaRoot() {
+    var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(
+            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+        )
+    } else {
+        key(user.uid) {
+            AuthenticatedVikisShell(user = user)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AuthenticatedVikisShell(user: FirebaseUser) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val viewModel: VikisViewModel = viewModel(
+        key = user.uid,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                VikisViewModel(
+                    repository = VikisRepository(db),
+                    newsroomClient = NewsroomClient(),
+                    currentUserId = user.uid,
+                    initialDisplayName = user.displayName ?: "Viki Member",
+                    initialEmail = user.email,
+                    initialPhotoUrl = user.photoUrl?.toString()
+                )
+            }
+        }
+    )
+
+    val profileState by viewModel.profileState.collectAsStateWithLifecycle()
+    val bookmarksState by viewModel.bookmarksState.collectAsStateWithLifecycle()
+    val enquiriesState by viewModel.enquiriesState.collectAsStateWithLifecycle()
+    val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
+    val newsroomState by viewModel.newsroomState.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val isActionLoading by viewModel.isActionLoading.collectAsStateWithLifecycle()
+
+    val profile = (profileState as? UiState.Success)?.data
+    val bookmarks = (bookmarksState as? UiState.Success)?.data.orEmpty()
+    val enquiries = (enquiriesState as? UiState.Success)?.data.orEmpty()
+    val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
+    val unreadCount = remember(notifications) { notifications.count { !it.read } }
+
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: AppRoutes.HOME
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(statusMessage) {
+        statusMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    val navigateTopLevel: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val isSecondaryScreen = currentRoute in setOf(
+        AppRoutes.MOVIES,
+        AppRoutes.MARKETPLACE,
+        AppRoutes.NOTIFICATIONS,
+        AppRoutes.ACCOUNT,
+        AppRoutes.AUDIO_RADIO
+    )
+
+    val topBarTitle = when (currentRoute) {
+        AppRoutes.HOME -> BrandCatalog.BRAND_NAME
+        AppRoutes.TV -> "Viki’s TV"
+        AppRoutes.NEWS -> "Abia State News"
+        AppRoutes.AUDIO_MUSIC -> "Music Lounge & Radio"
+        AppRoutes.AUDIO_RADIO -> "Radio Stations"
+        AppRoutes.MORE -> "More Desks"
+        AppRoutes.MOVIES -> "Movies & Videos"
+        AppRoutes.MARKETPLACE -> "Marketplace & Services"
+        AppRoutes.NOTIFICATIONS -> "Notifications"
+        AppRoutes.ACCOUNT -> "Account & Membership"
+        else -> BrandCatalog.BRAND_NAME
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavRail = maxWidth >= 600.dp
+
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = ForestGreen,
+                        titleContentColor = IvoryBright,
+                        navigationIconContentColor = WarmGold,
+                        actionIconContentColor = WarmGold
+                    ),
+                    navigationIcon = {
+                        if (isSecondaryScreen) {
+                            IconButton(
+                                onClick = { navController.popBackStack() },
+                                modifier = Modifier.testTag("top_bar_back")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back"
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BrandEmblem(size = 34.dp)
+                            }
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = topBarTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 1
+                        )
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { navController.navigate(AppRoutes.NOTIFICATIONS) },
+                            modifier = Modifier.testTag("top_bar_notifications")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadCount > 0) {
+                                        Badge(containerColor = WarmGold, contentColor = ForestGreenDeep) {
+                                            Text(unreadCount.coerceAtMost(9).toString())
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Notifications,
+                                    contentDescription = "Notifications",
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                if (!useNavRail) {
+                    NavigationBar(
+                        windowInsets = WindowInsets.navigationBars,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        tonalElevation = 3.dp
+                    ) {
+                        topLevelDestinations.forEach { dest ->
+                            val selected = currentRoute == dest.route ||
+                                (dest.route == AppRoutes.AUDIO_MUSIC && currentRoute == AppRoutes.AUDIO_RADIO)
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = { Text(dest.label, maxLines = 1) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = ForestGreenDeep,
+                                    selectedTextColor = ForestGreen,
+                                    indicatorColor = WarmGold
+                                ),
+                                modifier = Modifier.testTag("nav_bottom_${dest.route}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (useNavRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                        ) {
+                            Spacer(modifier = Modifier.size(12.dp))
+                            topLevelDestinations.forEach { dest ->
+                                val selected = currentRoute == dest.route ||
+                                    (dest.route == AppRoutes.AUDIO_MUSIC && currentRoute == AppRoutes.AUDIO_RADIO)
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { navigateTopLevel(dest.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = { Text(dest.label) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = ForestGreenDeep,
+                                        selectedTextColor = ForestGreen,
+                                        indicatorColor = WarmGold
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = AppRoutes.HOME,
+                            modifier = Modifier.widthIn(max = 760.dp)
+                        ) {
+                            composable(AppRoutes.HOME) {
+                                HomeScreen(
+                                    profileState = profileState,
+                                    bookmarksState = bookmarksState,
+                                    newsroomState = newsroomState,
+                                    unreadCount = unreadCount,
+                                    isActionLoading = isActionLoading,
+                                    onStartTrial = { viewModel.activateFreeTrial() },
+                                    onNavigateTv = { navigateTopLevel(AppRoutes.TV) },
+                                    onNavigateMusic = { navigateTopLevel(AppRoutes.AUDIO_MUSIC) },
+                                    onNavigateNews = { navigateTopLevel(AppRoutes.NEWS) },
+                                    onNavigateRadio = { navController.navigate(AppRoutes.AUDIO_RADIO) },
+                                    onNavigateMovies = { navController.navigate(AppRoutes.MOVIES) },
+                                    onNavigateMarketplace = { navController.navigate(AppRoutes.MARKETPLACE) },
+                                    onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
+                                    onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) }
+                                )
+                            }
+                            composable(AppRoutes.TV) {
+                                VikisTvScreen(
+                                    bookmarks = bookmarks,
+                                    onToggleBookmark = { item, saved ->
+                                        viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
+                                    }
+                                )
+                            }
+                            composable(AppRoutes.AUDIO_MUSIC) {
+                                AudioHubScreen(
+                                    initialTab = 0,
+                                    bookmarks = bookmarks,
+                                    onToggleBookmark = { item, saved ->
+                                        viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
+                                    }
+                                )
+                            }
+                            composable(AppRoutes.AUDIO_RADIO) {
+                                AudioHubScreen(
+                                    initialTab = 1,
+                                    bookmarks = bookmarks,
+                                    onToggleBookmark = { item, saved ->
+                                        viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
+                                    }
+                                )
+                            }
+                            composable(AppRoutes.NEWS) {
+                                NewsroomScreen(
+                                    newsroomState = newsroomState,
+                                    bookmarks = bookmarks,
+                                    onRefresh = { viewModel.refreshNewsroom() },
+                                    onToggleArticleBookmark = { article, saved ->
+                                        viewModel.toggleBookmark(
+                                            mediaId = article.id,
+                                            mediaType = MediaType.NEWS,
+                                            title = article.title,
+                                            subtitle = article.summary.ifBlank { article.category },
+                                            currentlySaved = saved
+                                        )
+                                    }
+                                )
+                            }
+                            composable(AppRoutes.MOVIES) {
+                                MoviesScreen(
+                                    bookmarks = bookmarks,
+                                    onToggleBookmark = { item, saved ->
+                                        viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
+                                    }
+                                )
+                            }
+                            composable(AppRoutes.MARKETPLACE) {
+                                MarketplaceScreen(
+                                    enquiries = enquiries,
+                                    isActionLoading = isActionLoading,
+                                    onSubmitEnquiry = { cat, title, details, phone, done ->
+                                        viewModel.submitEnquiry(cat, title, details, phone, done)
+                                    }
+                                )
+                            }
+                            composable(AppRoutes.NOTIFICATIONS) {
+                                NotificationsScreen(
+                                    notificationsState = notificationsState,
+                                    profile = profile,
+                                    onToggleRead = { id, read -> viewModel.toggleNotificationRead(id, read) },
+                                    onDeleteNotification = { id -> viewModel.deleteNotification(id) },
+                                    onUpdatePreferences = { tv, news, radio, mem ->
+                                        viewModel.updatePreferences(tv, news, radio, mem)
+                                    }
+                                )
+                            }
+                            composable(AppRoutes.ACCOUNT) {
+                                AccountScreen(
+                                    profileState = profileState,
+                                    bookmarks = bookmarks,
+                                    enquiries = enquiries,
+                                    isActionLoading = isActionLoading,
+                                    onStartTrial = { viewModel.activateFreeTrial() },
+                                    onLogPaymentEnquiry = {
+                                        viewModel.logPaymentEnquiry(
+                                            note = "Member tapped Subscribe — WhatsApp Enquiry for ₦2,000/month plan.",
+                                            contactPhone = null
+                                        )
+                                    },
+                                    onRemoveBookmark = { id -> viewModel.removeBookmark(id) },
+                                    onSignOut = {
+                                        signOutUser(credentialManager, scope)
+                                    }
+                                )
+                            }
+                            composable(AppRoutes.MORE) {
+                                MoreHubScreen(
+                                    unreadCount = unreadCount,
+                                    onNavigateMovies = { navController.navigate(AppRoutes.MOVIES) },
+                                    onNavigateMarketplace = { navController.navigate(AppRoutes.MARKETPLACE) },
+                                    onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
+                                    onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) },
+                                    onNavigateRadio = { navController.navigate(AppRoutes.AUDIO_RADIO) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

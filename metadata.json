@@ -1,0 +1,6 @@
+{
+  "name": "Viki's Media",
+  "description": "Inform. Educate. Entertain. Mobile hub for Viki's Media House featuring TV, Music Lounge, Abia State News, Radio, Movies & Videos, Marketplace & Services, Notifications, and Member Accounts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

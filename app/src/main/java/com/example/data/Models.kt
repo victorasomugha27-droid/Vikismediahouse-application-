@@ -28,7 +28,8 @@ enum class MediaType(val label: String) {
     MUSIC("Music Lounge"),
     RADIO("Radio"),
     MOVIE("Movies & Videos"),
-    NEWS("Abia News"),
+    NEWS("Newsroom"),
+    SPORTS("Sports"),
     SERVICE("Marketplace");
 
     companion object {
@@ -53,6 +54,7 @@ enum class EnquiryCategory(val label: String) {
 
 enum class NotificationCategory(val label: String) {
     NEWS("Newsroom"),
+    SPORTS("Sports"),
     TV("TV"),
     RADIO("Radio & Music"),
     MEMBERSHIP("Membership"),
@@ -65,6 +67,33 @@ enum class NotificationCategory(val label: String) {
     }
 }
 
+enum class ArticleKind(val label: String) {
+    REPORTED_NEWS("Reported News"),
+    EDITORIAL("Editorial"),
+    OPINION("Opinion"),
+    DEMO_SLOT("Demo Slot")
+}
+
+enum class SportKind(val label: String) {
+    FOOTBALL("Football"),
+    BASKETBALL("Basketball");
+
+    companion object {
+        fun fromRaw(raw: String?): SportKind =
+            entries.firstOrNull { it.name == raw } ?: FOOTBALL
+    }
+}
+
+enum class FollowTargetType(val label: String) {
+    LEAGUE("League"),
+    TEAM("Team");
+
+    companion object {
+        fun fromRaw(raw: String?): FollowTargetType =
+            entries.firstOrNull { it.name == raw } ?: LEAGUE
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
@@ -73,12 +102,15 @@ data class UserProfile(
     val displayName: String = "",
     val email: String? = null,
     val photoUrl: String? = null,
+    val bio: String? = null,
+    val homeRegion: String? = null,
     val membershipStatus: String = MembershipStatus.FREE.name,
     val trialStartedAt: Timestamp? = null,
     val prefTvAlerts: Boolean = true,
     val prefNewsAlerts: Boolean = true,
     val prefRadioAlerts: Boolean = true,
     val prefMembershipAlerts: Boolean = true,
+    val prefSportsAlerts: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -92,6 +124,21 @@ data class MediaBookmark(
     val mediaType: String = MediaType.TV.name,
     val title: String = "",
     val subtitle: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class UserFollow(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val targetId: String = "",
+    val targetType: String = FollowTargetType.LEAGUE.name,
+    val sport: String = SportKind.FOOTBALL.name,
+    val name: String = "",
+    val subtitle: String = "",
+    val logoUrl: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -207,11 +254,17 @@ data class NewsroomArticle(
     val imageResId: Int? = null,
     val imageUrl: String? = null,
     val imageIsLogo: Boolean = false,
+    val imageSource: String = "",
+    val imageCredit: String = "",
+    val authorName: String = "",
+    val authorRole: String = "",
     val publishedLabel: String = "",
     val publishedEpochMs: Long = 0L,
     val readTime: String = "",
     val isEditorialPreview: Boolean = false,
-    val isLiveFetched: Boolean = false
+    val isLiveFetched: Boolean = false,
+    val kind: ArticleKind = ArticleKind.REPORTED_NEWS,
+    val isDemoSlot: Boolean = false
 )
 
 sealed interface NewsroomFeedState {
@@ -238,29 +291,79 @@ enum class AudioSource(val label: String) {
 enum class MatchStatus(val label: String) {
     UPCOMING("Upcoming"),
     LIVE("Live"),
-    FINISHED("Finished")
+    FINISHED("Completed")
 }
+
+data class CompetitionInfo(
+    val code: String,
+    val espnSportPath: String, // "soccer" or "basketball"
+    val sport: SportKind,
+    val name: String,
+    val shortName: String,
+    val regionGroup: String, // "Nigeria & Africa", "Europe", "Saudi Arabia", "Basketball", "World"
+    val countryOrScope: String,
+    val isSportyTvLeague: Boolean = false,
+    val supportsStandings: Boolean = true,
+    val logoUrl: String? = null,
+    val availabilityNote: String = ""
+)
 
 data class SportyMatchItem(
     val id: String,
     val leagueCode: String,
     val leagueName: String,
+    val sport: SportKind = SportKind.FOOTBALL,
+    val regionGroup: String = "Europe",
+    val homeTeamId: String = "",
     val homeTeam: String,
     val homeAbbr: String,
     val homeScore: String,
     val homeLogoUrl: String? = null,
+    val homeRecord: String = "",
+    val awayTeamId: String = "",
     val awayTeam: String,
     val awayAbbr: String,
     val awayScore: String,
     val awayLogoUrl: String? = null,
+    val awayRecord: String = "",
     val kickoffUtcMs: Long,
     val status: MatchStatus,
     val statusDetail: String,
     val displayClock: String = "",
     val venue: String = "",
+    val broadcastInfo: String = "",
+    val matchSummaryNote: String = "",
+    val keyEvents: List<String> = emptyList(),
+    val isTopGame: Boolean = false,
     val isSportyTvLeague: Boolean = false,
     val streamUrl: String? = null,
-    val youtubeVideoId: String? = null
+    val youtubeVideoId: String? = null,
+    val highlightLabel: String? = null
+)
+
+data class LeagueStandingRow(
+    val rank: Int,
+    val teamId: String,
+    val teamName: String,
+    val teamAbbr: String,
+    val logoUrl: String? = null,
+    val played: String,
+    val wins: String,
+    val draws: String,
+    val losses: String,
+    val goalDiffOrPct: String,
+    val pointsOrGb: String,
+    val groupLabel: String = ""
+)
+
+data class LeagueTableState(
+    val leagueCode: String,
+    val leagueName: String,
+    val sport: SportKind,
+    val rows: List<LeagueStandingRow>,
+    val note: String = "",
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
 )
 
 sealed interface SportyScheduleState {

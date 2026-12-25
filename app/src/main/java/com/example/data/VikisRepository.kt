@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import org.json.JSONArray
+import org.json.JSONObject
 
 class VikisRepository(
     private val db: FirebaseFirestore,
@@ -116,6 +118,21 @@ class VikisRepository(
         )
     }
 
+    fun observeFollows(userId: String): Flow<List<UserFollow>> = flow {
+        val path = "users/$userId/follows"
+        emitAll(
+            db.collection("users").document(userId).collection("follows")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        UserFollow::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logFirestoreErrors(userId, OperationType.LIST, path)
+        )
+    }
+
     suspend fun ensureUserProfile(
         displayName: String,
         email: String?,
@@ -139,6 +156,7 @@ class VikisRepository(
                     put("prefNewsAlerts", true)
                     put("prefRadioAlerts", true)
                     put("prefMembershipAlerts", true)
+                    put("prefSportsAlerts", true)
                     put("createdAt", FieldValue.serverTimestamp())
                     put("updatedAt", FieldValue.serverTimestamp())
                 }
@@ -194,6 +212,170 @@ class VikisRepository(
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
+    }
+
+    suspend fun updateProfileSettings(
+        displayName: String,
+        bio: String,
+        homeRegion: String,
+        prefTvAlerts: Boolean,
+        prefNewsAlerts: Boolean,
+        prefRadioAlerts: Boolean,
+        prefMembershipAlerts: Boolean,
+        prefSportsAlerts: Boolean
+    ): Result<Unit> {
+        val cleanName = displayName.trim()
+        if (cleanName.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Display name cannot be empty."))
+        }
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            path = docRef.path
+            docRef.update(
+                mapOf(
+                    "displayName" to cleanName.take(100),
+                    "bio" to bio.trim().take(240),
+                    "homeRegion" to homeRegion.trim().take(80),
+                    "prefTvAlerts" to prefTvAlerts,
+                    "prefNewsAlerts" to prefNewsAlerts,
+                    "prefRadioAlerts" to prefRadioAlerts,
+                    "prefMembershipAlerts" to prefMembershipAlerts,
+                    "prefSportsAlerts" to prefSportsAlerts,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleFollow(
+        targetId: String,
+        targetType: FollowTargetType,
+        sport: SportKind,
+        name: String,
+        subtitle: String,
+        logoUrl: String?,
+        currentlyFollowed: Boolean
+    ): Result<Unit> {
+        val safeDocId = sanitizeDocId("${targetType.name.lowercase()}_$targetId")
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/follows/$safeDocId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+                .collection("follows").document(safeDocId)
+            path = docRef.path
+            if (currentlyFollowed) {
+                docRef.delete().await()
+            } else {
+                val safeLogo = logoUrl?.trim()?.takeIf { it.startsWith("https://") && it.length <= 500 }
+                val payload = buildMap<String, Any> {
+                    put("userId", uid)
+                    put("targetId", targetId.trim().take(100))
+                    put("targetType", targetType.name)
+                    put("sport", sport.name)
+                    put("name", name.trim().ifEmpty { targetId }.take(100))
+                    put("subtitle", subtitle.trim().take(160))
+                    if (safeLogo != null) put("logoUrl", safeLogo)
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun buildBackupJson(
+        profile: UserProfile?,
+        bookmarks: List<MediaBookmark>,
+        follows: List<UserFollow>,
+        enquiries: List<ServiceEnquiry>,
+        notifications: List<UserNotification>
+    ): String {
+        val root = JSONObject()
+        root.put("app", BrandCatalog.BRAND_NAME)
+        root.put("exportedAtMs", System.currentTimeMillis())
+        if (profile != null) {
+            root.put(
+                "profile",
+                JSONObject().apply {
+                    put("userId", profile.userId)
+                    put("displayName", profile.displayName)
+                    put("email", profile.email ?: "")
+                    put("bio", profile.bio ?: "")
+                    put("homeRegion", profile.homeRegion ?: "")
+                    put("membershipStatus", profile.membershipStatus)
+                    put("prefTvAlerts", profile.prefTvAlerts)
+                    put("prefNewsAlerts", profile.prefNewsAlerts)
+                    put("prefRadioAlerts", profile.prefRadioAlerts)
+                    put("prefMembershipAlerts", profile.prefMembershipAlerts)
+                    put("prefSportsAlerts", profile.prefSportsAlerts)
+                }
+            )
+        }
+        root.put(
+            "bookmarks",
+            JSONArray().apply {
+                bookmarks.forEach { b ->
+                    put(
+                        JSONObject().apply {
+                            put("mediaId", b.mediaId)
+                            put("mediaType", b.mediaType)
+                            put("title", b.title)
+                            put("subtitle", b.subtitle)
+                        }
+                    )
+                }
+            }
+        )
+        root.put(
+            "follows",
+            JSONArray().apply {
+                follows.forEach { f ->
+                    put(
+                        JSONObject().apply {
+                            put("targetId", f.targetId)
+                            put("targetType", f.targetType)
+                            put("sport", f.sport)
+                            put("name", f.name)
+                            put("subtitle", f.subtitle)
+                        }
+                    )
+                }
+            }
+        )
+        root.put(
+            "enquiries",
+            JSONArray().apply {
+                enquiries.forEach { e ->
+                    put(
+                        JSONObject().apply {
+                            put("category", e.category)
+                            put("title", e.title)
+                            put("details", e.details)
+                            put("status", e.status)
+                        }
+                    )
+                }
+            }
+        )
+        root.put(
+            "notificationsCount",
+            notifications.size
+        )
+        return root.toString(2)
     }
 
     suspend fun startOneMonthFreeTrial(): Result<Unit> {

@@ -2,13 +2,15 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated Viki's Media House member profile, membership trial status, and alert preferences. Client writes cannot confirm paid subscriptions.",
+      "description": "Authenticated Viki's Media House member profile, bio, region, membership trial status, and alert preferences. Client writes cannot confirm paid subscriptions.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
         "displayName": { "type": "string", "description": "User display name (1..100 chars)." },
         "email": { "type": "string", "description": "Optional verified email from Google Sign-In (0..150 chars)." },
-        "photoUrl": { "type": "string", "description": "Optional Google profile photo URL (0..500 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL (0..500 chars)." },
+        "bio": { "type": "string", "description": "Optional member bio or newsroom role (0..240 chars)." },
+        "homeRegion": { "type": "string", "description": "Optional preferred city/region/timezone label (0..80 chars)." },
         "membershipStatus": {
           "type": "string",
           "enum": ["FREE", "TRIAL_ACTIVE", "PAYMENT_ENQUIRY_SENT"],
@@ -16,9 +18,10 @@
         },
         "trialStartedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when user activated the 1-month free trial." },
         "prefTvAlerts": { "type": "boolean", "description": "Enable Viki's TV live broadcast alerts." },
-        "prefNewsAlerts": { "type": "boolean", "description": "Enable Abia State Newsroom alerts." },
+        "prefNewsAlerts": { "type": "boolean", "description": "Enable Newsroom alerts." },
         "prefRadioAlerts": { "type": "boolean", "description": "Enable Radio and Music Lounge alerts." },
         "prefMembershipAlerts": { "type": "boolean", "description": "Enable membership and trial reminders." },
+        "prefSportsAlerts": { "type": "boolean", "description": "Enable followed team and league score alerts." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Immutable server creation timestamp (FieldValue.serverTimestamp())." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())." }
       },
@@ -26,14 +29,14 @@
     },
     "MediaBookmark": {
       "title": "MediaBookmark",
-      "description": "Saved TV channel, music channel, radio station, movie, news article, or service item owned by the signed-in user.",
+      "description": "Saved TV channel, music channel, radio station, movie, news article, sports match, or service item owned by the signed-in user.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
         "mediaId": { "type": "string", "description": "Stable item key (1..80 chars)." },
         "mediaType": {
           "type": "string",
-          "enum": ["TV", "MUSIC", "RADIO", "MOVIE", "NEWS", "SERVICE"],
+          "enum": ["TV", "MUSIC", "RADIO", "MOVIE", "NEWS", "SPORTS", "SERVICE"],
           "description": "Section category of the bookmarked item."
         },
         "title": { "type": "string", "description": "Bookmark display title (1..120 chars)." },
@@ -42,6 +45,31 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())." }
       },
       "required": ["userId", "mediaId", "mediaType", "title", "subtitle", "createdAt", "updatedAt"]
+    },
+    "UserFollow": {
+      "title": "UserFollow",
+      "description": "Followed football or basketball league/team owned by the signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "targetId": { "type": "string", "description": "League code or team identifier (1..100 chars)." },
+        "targetType": {
+          "type": "string",
+          "enum": ["LEAGUE", "TEAM"],
+          "description": "Whether the user followed a competition or a team."
+        },
+        "sport": {
+          "type": "string",
+          "enum": ["FOOTBALL", "BASKETBALL"],
+          "description": "Sport category."
+        },
+        "name": { "type": "string", "description": "Display name (1..100 chars)." },
+        "subtitle": { "type": "string", "description": "League or region context (0..160 chars)." },
+        "logoUrl": { "type": "string", "description": "Optional HTTPS emblem/logo URL (0..500 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["userId", "targetId", "targetType", "sport", "name", "subtitle", "createdAt", "updatedAt"]
     },
     "ServiceEnquiry": {
       "title": "ServiceEnquiry",
@@ -77,7 +105,7 @@
         "body": { "type": "string", "description": "Notification message body (1..500 chars)." },
         "category": {
           "type": "string",
-          "enum": ["NEWS", "TV", "RADIO", "MEMBERSHIP", "MARKETPLACE", "SYSTEM"],
+          "enum": ["NEWS", "SPORTS", "TV", "RADIO", "MEMBERSHIP", "MARKETPLACE", "SYSTEM"],
           "description": "Notification category."
         },
         "read": { "type": "boolean", "description": "Whether the user has read the notification." },
@@ -94,7 +122,11 @@
     },
     "/users/{userId}/bookmarks/{bookmarkId}": {
       "schema": { "$ref": "#/entities/MediaBookmark" },
-      "description": "User's saved channels, news stories, movies, and services."
+      "description": "User's saved channels, news stories, sports items, movies, and services."
+    },
+    "/users/{userId}/follows/{followId}": {
+      "schema": { "$ref": "#/entities/UserFollow" },
+      "description": "User's followed football and basketball teams and competitions."
     },
     "/users/{userId}/enquiries/{enquiryId}": {
       "schema": { "$ref": "#/entities/ServiceEnquiry" },

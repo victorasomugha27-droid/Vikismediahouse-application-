@@ -25,11 +25,13 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -141,8 +143,17 @@ private data class TopLevelDestination(
 
 private val topLevelDestinations = listOf(
     TopLevelDestination(AppRoutes.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home),
-    TopLevelDestination(AppRoutes.TV, "TV", Icons.Filled.LiveTv, Icons.Outlined.LiveTv),
     TopLevelDestination(AppRoutes.NEWS, "News", Icons.Filled.Newspaper, Icons.Outlined.Newspaper),
+    TopLevelDestination(AppRoutes.SPORTY_TV, "Sports", Icons.Filled.SportsSoccer, Icons.Outlined.SportsSoccer),
+    TopLevelDestination(AppRoutes.AUDIO_MUSIC, "Audio", Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic),
+    TopLevelDestination(AppRoutes.MORE, "More", Icons.Filled.GridView, Icons.Outlined.GridView)
+)
+
+private val railDestinations = listOf(
+    TopLevelDestination(AppRoutes.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home),
+    TopLevelDestination(AppRoutes.NEWS, "News", Icons.Filled.Newspaper, Icons.Outlined.Newspaper),
+    TopLevelDestination(AppRoutes.SPORTY_TV, "Sports", Icons.Filled.SportsSoccer, Icons.Outlined.SportsSoccer),
+    TopLevelDestination(AppRoutes.TV, "TV", Icons.Filled.LiveTv, Icons.Outlined.LiveTv),
     TopLevelDestination(AppRoutes.AUDIO_MUSIC, "Audio", Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic),
     TopLevelDestination(AppRoutes.MORE, "More", Icons.Filled.GridView, Icons.Outlined.GridView)
 )
@@ -244,6 +255,8 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val bookmarksState by viewModel.bookmarksState.collectAsStateWithLifecycle()
     val enquiriesState by viewModel.enquiriesState.collectAsStateWithLifecycle()
     val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
+    val followsState by viewModel.followsState.collectAsStateWithLifecycle()
+    val tableState by viewModel.tableState.collectAsStateWithLifecycle()
     val newsroomState by viewModel.newsroomState.collectAsStateWithLifecycle()
     val sportyScheduleState by viewModel.sportyScheduleState.collectAsStateWithLifecycle()
     val partnerMarketplaceState by viewModel.partnerMarketplaceState.collectAsStateWithLifecycle()
@@ -252,6 +265,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
 
     val profile = (profileState as? UiState.Success)?.data
     val bookmarks = (bookmarksState as? UiState.Success)?.data.orEmpty()
+    val follows = (followsState as? UiState.Success)?.data.orEmpty()
     val enquiries = (enquiriesState as? UiState.Success)?.data.orEmpty()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val unreadCount = remember(notifications) { notifications.count { !it.read } }
@@ -317,7 +331,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     }
 
     val isSecondaryScreen = currentRoute in setOf(
-        AppRoutes.SPORTY_TV,
+        AppRoutes.TV,
         AppRoutes.MOVIES,
         AppRoutes.MARKETPLACE,
         AppRoutes.NOTIFICATIONS,
@@ -328,15 +342,15 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val topBarTitle = when (currentRoute) {
         AppRoutes.HOME -> BrandCatalog.BRAND_NAME
         AppRoutes.TV -> "Viki’s TV"
-        AppRoutes.SPORTY_TV -> "Matches / Sporty TV"
-        AppRoutes.NEWS -> "Abia State News"
+        AppRoutes.SPORTY_TV -> "Sports Hub"
+        AppRoutes.NEWS -> "Newsroom"
         AppRoutes.AUDIO_MUSIC -> "Music Lounge & Radio"
         AppRoutes.AUDIO_RADIO -> "Radio Stations"
         AppRoutes.MORE -> "More Desks"
         AppRoutes.MOVIES -> "Movies & Videos"
         AppRoutes.MARKETPLACE -> "Marketplace & Services"
         AppRoutes.NOTIFICATIONS -> "Notifications"
-        AppRoutes.ACCOUNT -> "Account & Membership"
+        AppRoutes.ACCOUNT -> "Account & Settings"
         else -> BrandCatalog.BRAND_NAME
     }
 
@@ -473,7 +487,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                         ) {
                             Spacer(modifier = Modifier.size(12.dp))
-                            topLevelDestinations.forEach { dest ->
+                            railDestinations.forEach { dest ->
                                 val selected = currentRoute == dest.route ||
                                     (dest.route == AppRoutes.AUDIO_MUSIC && currentRoute == AppRoutes.AUDIO_RADIO)
                                 NavigationRailItem(
@@ -503,7 +517,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                         NavHost(
                             navController = navController,
                             startDestination = AppRoutes.HOME,
-                            modifier = Modifier.widthIn(max = 760.dp)
+                            modifier = Modifier.widthIn(max = 1120.dp)
                         ) {
                             composable(AppRoutes.HOME) {
                                 HomeScreen(
@@ -513,12 +527,12 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     unreadCount = unreadCount,
                                     isActionLoading = isActionLoading,
                                     onStartTrial = { viewModel.activateFreeTrial() },
-                                    onNavigateTv = { navigateTopLevel(AppRoutes.TV) },
+                                    onNavigateTv = { navController.navigate(AppRoutes.TV) },
                                     onNavigateMusic = { navigateTopLevel(AppRoutes.AUDIO_MUSIC) },
                                     onNavigateNews = { navigateTopLevel(AppRoutes.NEWS) },
                                     onNavigateRadio = { navController.navigate(AppRoutes.AUDIO_RADIO) },
                                     onNavigateMovies = { navController.navigate(AppRoutes.MOVIES) },
-                                    onNavigateSporty = { navController.navigate(AppRoutes.SPORTY_TV) },
+                                    onNavigateSporty = { navigateTopLevel(AppRoutes.SPORTY_TV) },
                                     onNavigateMarketplace = { navController.navigate(AppRoutes.MARKETPLACE) },
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                                     onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) }
@@ -527,7 +541,13 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                             composable(AppRoutes.SPORTY_TV) {
                                 SportyTvScreen(
                                     scheduleState = sportyScheduleState,
-                                    onRefresh = { viewModel.refreshSportySchedule() }
+                                    tableState = tableState,
+                                    follows = follows,
+                                    onRefresh = { viewModel.refreshSportySchedule() },
+                                    onLoadTable = { viewModel.loadLeagueTable(it) },
+                                    onToggleFollow = { id, type, sport, name, sub, logo, currentlyFollowed ->
+                                        viewModel.toggleFollow(id, type, sport, name, sub, logo, currentlyFollowed)
+                                    }
                                 )
                             }
                             composable(AppRoutes.TV) {
@@ -692,6 +712,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                 AccountScreen(
                                     profileState = profileState,
                                     bookmarks = bookmarks,
+                                    follows = follows,
                                     enquiries = enquiries,
                                     unreadCount = unreadCount,
                                     isActionLoading = isActionLoading,
@@ -702,7 +723,31 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                             contactPhone = null
                                         )
                                     },
+                                    onSaveProfileSettings = { name, bio, region, tv, news, radio, mem, sports ->
+                                        viewModel.updateProfileSettings(
+                                            displayName = name,
+                                            bio = bio,
+                                            homeRegion = region,
+                                            prefTvAlerts = tv,
+                                            prefNewsAlerts = news,
+                                            prefRadioAlerts = radio,
+                                            prefMembershipAlerts = mem,
+                                            prefSportsAlerts = sports
+                                        )
+                                    },
+                                    onBuildBackupJson = { viewModel.buildAccountBackupJson() },
                                     onRemoveBookmark = { id -> viewModel.removeBookmark(id) },
+                                    onUnfollow = { f ->
+                                        viewModel.toggleFollow(
+                                            f.targetId,
+                                            com.example.data.FollowTargetType.fromRaw(f.targetType),
+                                            com.example.data.SportKind.fromRaw(f.sport),
+                                            f.name,
+                                            f.subtitle,
+                                            f.logoUrl,
+                                            true
+                                        )
+                                    },
                                     onSignOut = {
                                         signOutUser(credentialManager, scope)
                                     }

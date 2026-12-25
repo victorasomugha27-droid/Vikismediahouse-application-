@@ -1,0 +1,47 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Default deny everything
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidImage() {
+      return request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    function isValidUpload() {
+      return request.resource.size < 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('(image/(jpeg|png|webp)|application/pdf)');
+    }
+
+    // Private per-user profile avatar & personal media uploads
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isValidImage();
+      allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/uploads/{fileName} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isValidUpload();
+      allow delete: if isOwner(userId);
+    }
+
+    // Public editorial story images (admin / service-account uploads only)
+    match /editorial/articles/{fileName} {
+      allow read: if true;
+      allow write: if false; // Managed via Admin SDK / editorial CMS backend
+    }
+  }
+}

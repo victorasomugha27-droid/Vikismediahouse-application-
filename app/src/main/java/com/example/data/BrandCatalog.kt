@@ -112,20 +112,13 @@ object BrandCatalog {
         )
     )
 
-    val newsCategories: List<String> = listOf(
-        "All",
-        "Abia State",
-        "Nigeria",
-        "Entertainment",
-        "Sports",
-        "World"
-    )
+    val newsCategories: List<String> = EditorialArticlesCatalog.newsroomFilterTabs
 
     val memberPerks: List<String> = listOf(
         "1-month free trial before ₦2,000/month renewal",
-        "Synced bookmarks across TV, Music Lounge, Movies & News",
-        "Priority desk review on Marketplace & Service enquiries",
-        "Weekly Abia State editorial digest right in your inbox"
+        "Synced bookmarks & followed sports teams across devices",
+        "Portable JSON backup export & Photo Picker avatar",
+        "Priority desk review on Marketplace & Service enquiries"
     )
 
     val setupChecklist: List<ConfigCheckItem> = listOf(
@@ -133,37 +126,43 @@ object BrandCatalog {
             title = "Firebase Auth (Google Sign-In)",
             statusLabel = "Active",
             isConfigured = true,
-            detail = "Connected via Jetpack Credential Manager using your provisioned Firebase project."
+            detail = "Connected via Jetpack Credential Manager. New users register automatically on first sign-in. Standalone Email/Password auth requires enabling it in the Firebase Console."
         ),
         ConfigCheckItem(
             title = "Cloud Firestore Database & Rules",
             statusLabel = "Active",
             isConfigured = true,
-            detail = "Private user profiles, bookmarks, enquiries, and notifications isolated per user UID."
+            detail = "Private user profiles, bookmarks, follows, enquiries, and notifications isolated per user UID. Schema & backup guide documented in docs/DATABASE_AND_STORAGE.md."
         ),
         ConfigCheckItem(
-            title = "Automatic News Sync (RSS + Cache)",
+            title = "300-Slot Newsroom & Editorials",
             statusLabel = "Active",
             isConfigured = true,
-            detail = "Polls Channels TV, Premium Times, Punch, Vanguard, BBC Africa, BBC Sport & Google News every 15–30 minutes with local caching and deduplication. Optional NEWS_API_KEY supported."
+            detail = "18 public RSS feeds across Current Affairs, Business, Technology, Entertainment, Lifestyle & Sports plus labeled original Editorials and Demo Slots. Optional NEWS_API_KEY supported."
         ),
         ConfigCheckItem(
-            title = "Sporty TV Match Schedule",
+            title = "Football & Basketball Sports Hub",
             statusLabel = "Active",
             isConfigured = true,
-            detail = "Syncs Belgian Pro League, J1 League, Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League & AFCON in your local timezone. Optional SPORTY_TV_SCHEDULE_URL supported."
+            detail = "Live scores, fixtures, results & standings for Europe, Saudi Pro League, J1, MLS, Africa/NPFL & NBA in local time. Add SPORTY_TV_SCHEDULE_URL for licensed NPFL tables & highlights."
         ),
         ConfigCheckItem(
             title = "In-App Fullscreen Video Player",
             statusLabel = "Active",
             isConfigured = true,
-            detail = "Plays MP4, HLS (.m3u8), and supported embeds with true fullscreen mode inside the app. Add SPORTY_TV_STREAM_URL for direct licensed match feeds."
+            detail = "Plays MP4, HLS (.m3u8), and supported embeds inside the app. Unavailable highlights show an honest status message instead of a broken player."
+        ),
+        ConfigCheckItem(
+            title = "File Storage & Profile Photo Upload",
+            statusLabel = "Local Ready",
+            isConfigured = false,
+            detail = "Zero-permission Photo Picker saves your avatar locally. Enable Firebase Storage in Console and deploy storage.rules for cross-device cloud media uploads."
         ),
         ConfigCheckItem(
             title = "Spotify Audio Fallback (PKCE OAuth)",
             statusLabel = "Optional",
             isConfigured = false,
-            detail = "Embedded Spotify fallback playlist is active immediately. Add SPOTIFY_CLIENT_ID in the Secrets panel (redirect URI: vikismedia://spotify-callback) to enable full OAuth token refresh and remote playback control for victorasomugha99@gmail.com."
+            detail = "Embedded Spotify fallback playlist is active. Add SPOTIFY_CLIENT_ID in Secrets (redirect: vikismedia://spotify-callback) for full PKCE OAuth token refresh."
         ),
         ConfigCheckItem(
             title = "Automated Payment Provider (₦2,000/mo)",
@@ -175,7 +174,7 @@ object BrandCatalog {
             title = "Partner Marketplaces (Live Goods)",
             statusLabel = "Active",
             isConfigured = true,
-            detail = "Syncs live products, Nigerian Naira prices, photos, and sizes from UgoJuli Shoe Hub (ugojuli-shoe-hub.pages.dev) and Janey Royal Collections (janey-royal-collections.pages.dev) with direct WhatsApp enquiry."
+            detail = "Syncs live products from UgoJuli Shoe Hub (ugojuli-shoe-hub.pages.dev) and Janey Royal Collections (janey-royal-collections.pages.dev) with direct WhatsApp enquiry."
         ),
         ConfigCheckItem(
             title = "Separate Web PWA / Cloudflare Pages",

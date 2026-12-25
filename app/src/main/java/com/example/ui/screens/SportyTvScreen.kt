@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,19 +19,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -38,67 +46,102 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
 import com.example.R
+import com.example.data.CompetitionInfo
+import com.example.data.FollowTargetType
+import com.example.data.LeagueStandingRow
+import com.example.data.LeagueTableState
 import com.example.data.LiveNewsRepository
 import com.example.data.MatchStatus
+import com.example.data.SportKind
 import com.example.data.SportyMatchItem
 import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
+import com.example.data.UserFollow
 import com.example.data.VideoSource
-import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FullscreenVideoDialog
 import com.example.ui.components.InAppVideoPlayer
 import com.example.ui.components.LoadingStateCard
 import com.example.ui.components.SmartEditorialImage
-import com.example.ui.theme.AlertCrimson
-import com.example.ui.theme.ForestGreen
-import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.Ivory
 import com.example.ui.theme.IvoryBright
-import com.example.ui.theme.StatusAmber
-import com.example.ui.theme.StatusLiveGreen
+import com.example.ui.theme.SportsArenaNavy
+import com.example.ui.theme.SportsArenaSlate
+import com.example.ui.theme.SportsCourtOrange
+import com.example.ui.theme.SportsLiveRed
+import com.example.ui.theme.SportsPitchGreen
+import com.example.ui.theme.SportsSoftSurface
 import com.example.ui.theme.WarmGold
 
-private enum class MatchFilter(val label: String) {
+private enum class SportsStatusFilter(val label: String) {
     ALL("All"),
-    TODAY("Today"),
+    FOLLOWING("Following"),
     LIVE("Live"),
+    TODAY("Today"),
     UPCOMING("Upcoming"),
-    FINISHED("Finished"),
-    SPORTY_TV("Sporty TV Leagues")
+    FINISHED("Completed")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SportyTvScreen(
     scheduleState: SportyScheduleState,
+    tableState: LeagueTableState?,
+    follows: List<UserFollow>,
     onRefresh: () -> Unit,
+    onLoadTable: (CompetitionInfo) -> Unit,
+    onToggleFollow: (
+        targetId: String,
+        targetType: FollowTargetType,
+        sport: SportKind,
+        name: String,
+        subtitle: String,
+        logoUrl: String?,
+        currentlyFollowed: Boolean
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedFilter by remember { mutableStateOf(MatchFilter.ALL) }
-    var activeFullscreenVideo by remember { mutableStateOf<VideoSource?>(null) }
+    var selectedTab by remember { mutableIntStateOf(0) } // 0=Matches, 1=Competitions, 2=Tables, 3=Following
+    var selectedSportFilter by remember { mutableStateOf<SportKind?>(null) }
+    var selectedStatusFilter by remember { mutableStateOf(SportsStatusFilter.ALL) }
+    var selectedLeagueCode by remember { mutableStateOf<String?>(null) }
+    var selectedTableComp by remember {
+        mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" })
+    }
+    var detailMatch by remember { mutableStateOf<SportyMatchItem?>(null) }
+    var fullscreenVideo by remember { mutableStateOf<VideoSource?>(null) }
 
-    val defaultStreamUrl = remember {
-        BuildConfig.SPORTY_TV_STREAM_URL.trim().takeIf { LiveNewsRepository.isSafeHttpUrl(it) }
+    LaunchedEffect(selectedTab, selectedTableComp.code) {
+        if (selectedTab == 2) {
+            onLoadTable(selectedTableComp)
+        }
     }
 
     val allMatches = when (scheduleState) {
@@ -113,167 +156,360 @@ fun SportyTvScreen(
     }
     val isRefreshing = (scheduleState as? SportyScheduleState.Loaded)?.isRefreshing == true
 
+    val followedIds = remember(follows) { follows.map { it.targetId }.toSet() }
     val liveCount = remember(allMatches) { allMatches.count { it.status == MatchStatus.LIVE } }
-    val filteredMatches = remember(allMatches, selectedFilter) {
-        when (selectedFilter) {
-            MatchFilter.ALL -> allMatches
-            MatchFilter.TODAY -> allMatches.filter { SportyTvRepository.isTodayLocal(it.kickoffUtcMs) || it.status == MatchStatus.LIVE }
-            MatchFilter.LIVE -> allMatches.filter { it.status == MatchStatus.LIVE }
-            MatchFilter.UPCOMING -> allMatches.filter { it.status == MatchStatus.UPCOMING }
-            MatchFilter.FINISHED -> allMatches.filter { it.status == MatchStatus.FINISHED }
-            MatchFilter.SPORTY_TV -> allMatches.filter { it.isSportyTvLeague }
+    val topGames = remember(allMatches) {
+        allMatches.filter { it.isTopGame || it.status == MatchStatus.LIVE }.take(10)
+    }
+
+    val filteredMatches = remember(allMatches, selectedSportFilter, selectedStatusFilter, selectedLeagueCode, followedIds) {
+        allMatches.filter { m ->
+            val sportOk = selectedSportFilter == null || m.sport == selectedSportFilter
+            val leagueOk = selectedLeagueCode == null || m.leagueCode == selectedLeagueCode
+            val statusOk = when (selectedStatusFilter) {
+                SportsStatusFilter.ALL -> true
+                SportsStatusFilter.FOLLOWING -> followedIds.contains(m.leagueCode) ||
+                    followedIds.contains(m.homeTeamId) ||
+                    followedIds.contains(m.awayTeamId)
+                SportsStatusFilter.LIVE -> m.status == MatchStatus.LIVE
+                SportsStatusFilter.TODAY -> SportyTvRepository.isTodayLocal(m.kickoffUtcMs) || m.status == MatchStatus.LIVE
+                SportsStatusFilter.UPCOMING -> m.status == MatchStatus.UPCOMING
+                SportsStatusFilter.FINISHED -> m.status == MatchStatus.FINISHED
+            }
+            sportOk && leagueOk && statusOk
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+    Column(modifier = modifier.fillMaxSize()) {
+        // Distinct Sports Arena Masthead
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.horizontalGradient(listOf(SportsArenaNavy, SportsArenaSlate)))
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    EditorialSectionHeader(
-                        eyebrow = "Sporty TV & Live Football",
-                        title = "Matches / Sporty TV",
-                        subtitle = if (lastUpdatedMs > 0L) {
-                            "Last updated ${LiveNewsRepository.formatTimestampShort(lastUpdatedMs)}" +
-                                if (liveCount > 0) " • $liveCount live • auto-refreshing" else ""
-                        } else {
-                            "Live, upcoming & finished matches in your local timezone."
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.testTag("refresh_sporty_button")
-                    ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh match schedule",
-                            tint = ForestGreen
+                            imageVector = Icons.Filled.SportsSoccer,
+                            contentDescription = null,
+                            tint = WarmGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Filled.SportsBasketball,
+                            contentDescription = null,
+                            tint = SportsCourtOrange,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "FOOTBALL & BASKETBALL",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WarmGold,
+                            fontWeight = FontWeight.Bold
                         )
                     }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Sports Hub",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = IvoryBright
+                    )
+                    Text(
+                        text = if (lastUpdatedMs > 0L) {
+                            "Updated ${LiveNewsRepository.formatTimestampShort(lastUpdatedMs)}" +
+                                if (liveCount > 0) " • $liveCount live" else " • Local timezone"
+                        } else {
+                            "Nigeria, Europe, Saudi Pro League & NBA"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Ivory.copy(alpha = 0.8f)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        onRefresh()
+                        if (selectedTab == 2) onLoadTable(selectedTableComp)
+                    },
+                    modifier = Modifier.testTag("sports_refresh_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Refresh sports scores",
+                        tint = WarmGold
+                    )
                 }
             }
+        }
 
-            // Embedded Sporty TV In-App Stream Player (no external redirect!)
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = ForestGreenDeep),
-                    border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.4f))
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        if (defaultStreamUrl != null) {
-                            InAppVideoPlayer(
-                                source = VideoSource.DirectStream(
-                                    url = defaultStreamUrl,
-                                    title = "Sporty TV Live Feed",
-                                    subtitle = "Playing inside Viki’s Media House",
-                                    isLive = true
-                                )
+        val tabs = listOf("Matches", "Competitions", "Tables", "Following (${follows.size})")
+        SecondaryTabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = SportsArenaNavy,
+            contentColor = WarmGold,
+            indicator = {
+                TabRowDefaults.SecondaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedTab),
+                    color = WarmGold
+                )
+            }
+        ) {
+            tabs.forEachIndexed { idx, label ->
+                Tab(
+                    selected = selectedTab == idx,
+                    onClick = { selectedTab = idx },
+                    text = {
+                        Text(
+                            text = label,
+                            color = if (selectedTab == idx) WarmGold else Ivory.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    },
+                    modifier = Modifier.testTag("sports_tab_$idx")
+                )
+            }
+        }
+
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                onRefresh()
+                if (selectedTab == 2) onLoadTable(selectedTableComp)
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            when (selectedTab) {
+                0 -> MatchesTabContent(
+                    scheduleState = scheduleState,
+                    topGames = topGames,
+                    filteredMatches = filteredMatches,
+                    selectedSportFilter = selectedSportFilter,
+                    selectedStatusFilter = selectedStatusFilter,
+                    selectedLeagueCode = selectedLeagueCode,
+                    liveCount = liveCount,
+                    followedIds = followedIds,
+                    onSelectSport = { selectedSportFilter = it },
+                    onSelectStatus = { selectedStatusFilter = it },
+                    onSelectLeague = { selectedLeagueCode = it },
+                    onOpenMatch = { detailMatch = it }
+                )
+
+                1 -> CompetitionsTabContent(
+                    followedIds = followedIds,
+                    onToggleFollowLeague = { comp, followed ->
+                        onToggleFollow(
+                            comp.code,
+                            FollowTargetType.LEAGUE,
+                            comp.sport,
+                            comp.name,
+                            "${comp.regionGroup} • ${comp.countryOrScope}",
+                            comp.logoUrl,
+                            followed
+                        )
+                    },
+                    onOpenLeagueMatches = { comp ->
+                        selectedLeagueCode = comp.code
+                        selectedSportFilter = comp.sport
+                        selectedTab = 0
+                    },
+                    onOpenLeagueTable = { comp ->
+                        selectedTableComp = comp
+                        selectedTab = 2
+                    }
+                )
+
+                2 -> TablesTabContent(
+                    selectedComp = selectedTableComp,
+                    tableState = tableState,
+                    followedIds = followedIds,
+                    onSelectComp = { selectedTableComp = it },
+                    onToggleFollowTeam = { row, followed ->
+                        onToggleFollow(
+                            row.teamId,
+                            FollowTargetType.TEAM,
+                            selectedTableComp.sport,
+                            row.teamName,
+                            selectedTableComp.shortName,
+                            row.logoUrl,
+                            followed
+                        )
+                    }
+                )
+
+                3 -> FollowingTabContent(
+                    follows = follows,
+                    allMatches = allMatches,
+                    onUnfollow = { f ->
+                        onToggleFollow(
+                            f.targetId,
+                            FollowTargetType.fromRaw(f.targetType),
+                            SportKind.fromRaw(f.sport),
+                            f.name,
+                            f.subtitle,
+                            f.logoUrl,
+                            true
+                        )
+                    },
+                    onBrowseCompetitions = { selectedTab = 1 },
+                    onOpenMatch = { detailMatch = it }
+                )
+            }
+        }
+    }
+
+    detailMatch?.let { match ->
+        MatchDetailSheet(
+            match = match,
+            isHomeFollowed = followedIds.contains(match.homeTeamId),
+            isAwayFollowed = followedIds.contains(match.awayTeamId),
+            isLeagueFollowed = followedIds.contains(match.leagueCode),
+            onToggleFollow = onToggleFollow,
+            onWatchFullscreen = { src -> fullscreenVideo = src },
+            onDismiss = { detailMatch = null }
+        )
+    }
+
+    fullscreenVideo?.let { src ->
+        FullscreenVideoDialog(
+            source = src,
+            onDismiss = { fullscreenVideo = null }
+        )
+    }
+}
+
+@Composable
+private fun MatchesTabContent(
+    scheduleState: SportyScheduleState,
+    topGames: List<SportyMatchItem>,
+    filteredMatches: List<SportyMatchItem>,
+    selectedSportFilter: SportKind?,
+    selectedStatusFilter: SportsStatusFilter,
+    selectedLeagueCode: String?,
+    liveCount: Int,
+    followedIds: Set<String>,
+    onSelectSport: (SportKind?) -> Unit,
+    onSelectStatus: (SportsStatusFilter) -> Unit,
+    onSelectLeague: (String?) -> Unit,
+    onOpenMatch: (SportyMatchItem) -> Unit
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 680.dp
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (topGames.isNotEmpty() && selectedLeagueCode == null && selectedStatusFilter == SportsStatusFilter.ALL) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Star, contentDescription = null, tint = WarmGold, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "WEEK'S TOP GAMES",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SportsArenaNavy,
+                                fontWeight = FontWeight.Bold
                             )
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = WarmGold,
-                                    modifier = Modifier.size(44.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.SportsSoccer,
-                                            contentDescription = null,
-                                            tint = ForestGreenDeep,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "In-App Fullscreen Match Player Ready",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = IvoryBright,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Add a licensed HLS (.m3u8) or MP4 stream URL in SPORTY_TV_STREAM_URL to watch live matches directly inside this screen.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Ivory.copy(alpha = 0.82f)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = {
-                                    activeFullscreenVideo = VideoSource.YouTube(
-                                        videoId = "-c8LoR84Xjs",
-                                        title = "Live Broadcast Desk (Fullscreen Preview)",
-                                        subtitle = "Configure SPORTY_TV_STREAM_URL for direct match video",
-                                        isLive = true
-                                    )
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = WarmGold,
-                                    contentColor = ForestGreenDeep
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("sporty_open_fullscreen_player")
-                            ) {
-                                Icon(Icons.Filled.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Test In-App Fullscreen Player")
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(topGames, key = { "top_${it.id}" }) { match ->
+                                TopGameBannerCard(match = match, onClick = { onOpenMatch(match) })
                             }
                         }
                     }
                 }
             }
 
-            if (scheduleState is SportyScheduleState.Loaded && scheduleState.note.isNotBlank()) {
-                item {
-                    Text(
-                        text = scheduleState.note,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
+            // Sport filter chips
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(MatchFilter.entries) { filter ->
-                        val chipLabel = if (filter == MatchFilter.LIVE && liveCount > 0) {
-                            "Live ($liveCount)"
-                        } else filter.label
+                    item {
                         FilterChip(
-                            selected = selectedFilter == filter,
-                            onClick = { selectedFilter = filter },
-                            label = { Text(chipLabel) },
+                            selected = selectedSportFilter == null,
+                            onClick = { onSelectSport(null) },
+                            label = { Text("All Sports") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ForestGreen,
+                                selectedContainerColor = SportsArenaNavy,
                                 selectedLabelColor = WarmGold
-                            ),
-                            modifier = Modifier.testTag("sporty_filter_${filter.name.lowercase()}")
+                            )
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedSportFilter == SportKind.FOOTBALL,
+                            onClick = { onSelectSport(SportKind.FOOTBALL) },
+                            leadingIcon = { Icon(Icons.Filled.SportsSoccer, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Football") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SportsPitchGreen,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedSportFilter == SportKind.BASKETBALL,
+                            onClick = { onSelectSport(SportKind.BASKETBALL) },
+                            leadingIcon = { Icon(Icons.Filled.SportsBasketball, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("NBA") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SportsCourtOrange,
+                                selectedLabelColor = Color.White
+                            )
                         )
                     }
                 }
             }
 
-            if (scheduleState is SportyScheduleState.Loading && allMatches.isEmpty()) {
-                item { LoadingStateCard("Syncing live football schedules...") }
-            } else if (scheduleState is SportyScheduleState.Error && allMatches.isEmpty()) {
+            // Status filters
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(SportsStatusFilter.entries) { filter ->
+                        val label = when {
+                            filter == SportsStatusFilter.LIVE && liveCount > 0 -> "Live ($liveCount)"
+                            else -> filter.label
+                        }
+                        FilterChip(
+                            selected = selectedStatusFilter == filter,
+                            onClick = { onSelectStatus(filter) },
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = if (filter == SportsStatusFilter.LIVE) SportsLiveRed else SportsArenaSlate,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (selectedLeagueCode != null) {
+                val activeComp = SportyTvRepository.COMPETITIONS.firstOrNull { it.code == selectedLeagueCode }
+                item {
+                    FilterChip(
+                        selected = true,
+                        onClick = { onSelectLeague(null) },
+                        label = { Text("${activeComp?.shortName ?: selectedLeagueCode}  ✕") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = WarmGold,
+                            selectedLabelColor = SportsArenaNavy
+                        )
+                    )
+                }
+            }
+
+            if (scheduleState is SportyScheduleState.Loading && filteredMatches.isEmpty()) {
+                item { LoadingStateCard("Syncing football & NBA scoreboards...") }
+            } else if (scheduleState is SportyScheduleState.Error && filteredMatches.isEmpty()) {
                 item {
                     EmptyStateCard(
                         title = "Schedule unavailable",
@@ -284,109 +520,217 @@ fun SportyTvScreen(
             } else if (filteredMatches.isEmpty()) {
                 item {
                     EmptyStateCard(
-                        title = "No ${selectedFilter.label.lowercase()} matches",
-                        message = "Switch to 'All' or pull down to refresh the live schedule.",
+                        title = "No matches found",
+                        message = when (selectedStatusFilter) {
+                            SportsStatusFilter.FOLLOWING -> "Follow leagues or teams in the Competitions or Tables tab to see their fixtures here."
+                            else -> "Try clearing a filter or pull down to refresh live scores."
+                        },
                         icon = Icons.Filled.Schedule
                     )
                 }
-            } else {
-                items(filteredMatches, key = { it.id }) { match ->
-                    SportyMatchCard(
-                        match = match,
-                        onWatchInApp = {
-                            when {
-                                !match.streamUrl.isNullOrBlank() -> {
-                                    activeFullscreenVideo = VideoSource.DirectStream(
-                                        url = match.streamUrl,
-                                        title = "${match.homeTeam} vs ${match.awayTeam}",
-                                        subtitle = "${match.leagueName} • ${match.statusDetail}",
-                                        isLive = match.status == MatchStatus.LIVE
-                                    )
-                                }
-                                !match.youtubeVideoId.isNullOrBlank() -> {
-                                    activeFullscreenVideo = VideoSource.YouTube(
-                                        videoId = match.youtubeVideoId,
-                                        title = "${match.homeTeam} vs ${match.awayTeam}",
-                                        subtitle = match.leagueName,
-                                        isLive = match.status == MatchStatus.LIVE
-                                    )
-                                }
-                                else -> {
-                                    activeFullscreenVideo = null
-                                }
-                            }
+            } else if (isWide) {
+                items(filteredMatches.chunked(2), key = { r -> r.joinToString("_") { it.id } }) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { m ->
+                            SportsMatchCard(
+                                match = m,
+                                isFollowed = followedIds.contains(m.leagueCode) ||
+                                    followedIds.contains(m.homeTeamId) ||
+                                    followedIds.contains(m.awayTeamId),
+                                onClick = { onOpenMatch(m) },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
+                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            } else {
+                items(filteredMatches, key = { it.id }) { m ->
+                    SportsMatchCard(
+                        match = m,
+                        isFollowed = followedIds.contains(m.leagueCode) ||
+                            followedIds.contains(m.homeTeamId) ||
+                            followedIds.contains(m.awayTeamId),
+                        onClick = { onOpenMatch(m) }
                     )
                 }
             }
         }
     }
-
-    activeFullscreenVideo?.let { src ->
-        FullscreenVideoDialog(
-            source = src,
-            onDismiss = { activeFullscreenVideo = null }
-        )
-    }
 }
 
 @Composable
-private fun SportyMatchCard(
+private fun TopGameBannerCard(
     match: SportyMatchItem,
-    onWatchInApp: () -> Unit
+    onClick: () -> Unit
 ) {
-    val badgeColor = when (match.status) {
-        MatchStatus.LIVE -> AlertCrimson
-        MatchStatus.UPCOMING -> ForestGreen
-        MatchStatus.FINISHED -> MaterialTheme.colorScheme.outline
-    }
-    val hasPlayableStream = !match.streamUrl.isNullOrBlank() || !match.youtubeVideoId.isNullOrBlank()
-
+    val accent = if (match.sport == SportKind.BASKETBALL) SportsCourtOrange else SportsPitchGreen
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = hasPlayableStream, onClick = onWatchInApp)
-            .testTag("match_card_${match.id}"),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(
-            width = if (match.status == MatchStatus.LIVE) 1.5.dp else 1.dp,
-            color = if (match.status == MatchStatus.LIVE) AlertCrimson.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
-        )
+            .width(268.dp)
+            .clickable(onClick = onClick)
+            .testTag("top_game_${match.id}"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SportsArenaNavy),
+        border = BorderStroke(1.dp, if (match.status == MatchStatus.LIVE) SportsLiveRed else WarmGold.copy(alpha = 0.45f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = match.leagueName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WarmGold,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = when (match.status) {
+                        MatchStatus.LIVE -> SportsLiveRed
+                        MatchStatus.UPCOMING -> accent
+                        MatchStatus.FINISHED -> SportsArenaSlate
+                    }
+                ) {
+                    Text(
+                        text = if (match.status == MatchStatus.LIVE && match.displayClock.isNotBlank()) {
+                            "LIVE ${match.displayClock}"
+                        } else match.status.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (match.isSportyTvLeague) {
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = "Sporty TV league",
-                            tint = WarmGold,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
+                TeamBadgeCompact(match.homeAbbr, match.homeTeam, match.homeLogoUrl, Modifier.weight(1f))
+                Text(
+                    text = if (match.status == MatchStatus.UPCOMING) "VS" else "${match.homeScore} : ${match.awayScore}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = IvoryBright,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                TeamBadgeCompact(match.awayAbbr, match.awayTeam, match.awayLogoUrl, Modifier.weight(1f))
+            }
+            Text(
+                text = SportyTvRepository.formatLocalDateTime(match.kickoffUtcMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = Ivory.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun TeamBadgeCompact(
+    abbr: String,
+    fullName: String,
+    logoUrl: String?,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!logoUrl.isNullOrBlank()) {
+            SmartEditorialImage(
+                imageUrl = logoUrl,
+                fallbackResId = R.drawable.img_sports_arena,
+                contentDescription = fullName,
+                isLogo = true,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(SportsArenaSlate),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(abbr.take(3), style = MaterialTheme.typography.labelSmall, color = IvoryBright, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = abbr.ifBlank { fullName.take(3) },
+            style = MaterialTheme.typography.labelSmall,
+            color = IvoryBright,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SportsMatchCard(
+    match: SportyMatchItem,
+    isFollowed: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val badgeBg = when (match.status) {
+        MatchStatus.LIVE -> SportsLiveRed
+        MatchStatus.UPCOMING -> if (match.sport == SportKind.BASKETBALL) SportsCourtOrange else SportsPitchGreen
+        MatchStatus.FINISHED -> SportsArenaSlate
+    }
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("match_card_${match.id}"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = BorderStroke(
+            width = if (match.status == MatchStatus.LIVE) 1.5.dp else 1.dp,
+            color = if (match.status == MatchStatus.LIVE) SportsLiveRed.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = if (match.sport == SportKind.BASKETBALL) Icons.Filled.SportsBasketball else Icons.Filled.SportsSoccer,
+                        contentDescription = null,
+                        tint = if (match.sport == SportKind.BASKETBALL) SportsCourtOrange else SportsPitchGreen,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = match.leagueName,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = SportsArenaNavy,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (isFollowed) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(Icons.Filled.Favorite, contentDescription = "Following", tint = SportsLiveRed, modifier = Modifier.size(13.dp))
+                    }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = badgeColor
-                ) {
+                Surface(shape = RoundedCornerShape(50), color = badgeBg) {
                     Text(
                         text = if (match.status == MatchStatus.LIVE && match.displayClock.isNotBlank()) {
                             "LIVE • ${match.displayClock}"
@@ -399,112 +743,64 @@ private fun SportyMatchCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TeamColumn(
-                    name = match.homeTeam,
-                    abbr = match.homeAbbr,
-                    logoUrl = match.homeLogoUrl,
-                    modifier = Modifier.weight(1f)
-                )
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                MatchTeamColumn(match.homeTeam, match.homeAbbr, match.homeRecord, match.homeLogoUrl, Modifier.weight(1f))
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(horizontal = 10.dp)
                 ) {
-                    if (match.status == MatchStatus.UPCOMING) {
-                        Text(
-                            text = "VS",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        Text(
-                            text = "${match.homeScore}  -  ${match.awayScore}",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = if (match.status == MatchStatus.LIVE) AlertCrimson else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = if (match.status == MatchStatus.UPCOMING) "VS" else "${match.homeScore}  -  ${match.awayScore}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = if (match.status == MatchStatus.LIVE) SportsLiveRed else SportsArenaNavy,
+                        fontWeight = FontWeight.Bold
+                    )
                     Text(
                         text = match.statusDetail,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (match.status == MatchStatus.LIVE) StatusLiveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
-                TeamColumn(
-                    name = match.awayTeam,
-                    abbr = match.awayAbbr,
-                    logoUrl = match.awayLogoUrl,
-                    modifier = Modifier.weight(1f)
-                )
+                MatchTeamColumn(match.awayTeam, match.awayAbbr, match.awayRecord, match.awayLogoUrl, Modifier.weight(1f))
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(8.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = SportyTvRepository.formatLocalDateTime(match.kickoffUtcMs),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (match.venue.isNotBlank()) {
-                        Text(
-                            text = match.venue,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                if (hasPlayableStream) {
-                    Button(
-                        onClick = onWatchInApp,
-                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Watch", style = MaterialTheme.typography.labelMedium)
-                    }
-                } else {
-                    Text(
-                        text = if (match.isSportyTvLeague) "Sporty TV League" else "Scoreboard",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (match.isSportyTvLeague) StatusAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                Text(
+                    text = SportyTvRepository.formatLocalDateTime(match.kickoffUtcMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (match.status == MatchStatus.FINISHED) {
+                        if (!match.streamUrl.isNullOrBlank() || !match.youtubeVideoId.isNullOrBlank()) "Highlights • Details" else "Result • Details"
+                    } else "Details",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SportsArenaNavy,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TeamColumn(
+private fun MatchTeamColumn(
     name: String,
     abbr: String,
+    record: String,
     logoUrl: String?,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (!logoUrl.isNullOrBlank()) {
             SmartEditorialImage(
                 imageUrl = logoUrl,
@@ -512,22 +808,18 @@ private fun TeamColumn(
                 contentDescription = name,
                 isLogo = true,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(SportsSoftSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = abbr.take(3),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                Text(abbr.take(3), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SportsArenaNavy)
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -536,8 +828,599 @@ private fun TeamColumn(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis
         )
+        if (record.isNotBlank()) {
+            Text(
+                text = record,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompetitionsTabContent(
+    followedIds: Set<String>,
+    onToggleFollowLeague: (CompetitionInfo, Boolean) -> Unit,
+    onOpenLeagueMatches: (CompetitionInfo) -> Unit,
+    onOpenLeagueTable: (CompetitionInfo) -> Unit
+) {
+    val grouped = remember {
+        SportyTvRepository.COMPETITIONS.groupBy { it.regionGroup }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        grouped.forEach { (region, comps) ->
+            item(key = "hdr_$region") {
+                Text(
+                    text = region.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SportsArenaNavy,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            items(comps, key = { it.code }) { comp ->
+                val isFollowed = followedIds.contains(comp.code)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(1.dp, if (isFollowed) WarmGold else MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (comp.sport == SportKind.BASKETBALL) SportsCourtOrange else SportsArenaNavy,
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (comp.sport == SportKind.BASKETBALL) Icons.Filled.SportsBasketball else Icons.Filled.SportsSoccer,
+                                        contentDescription = null,
+                                        tint = WarmGold,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(comp.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    text = "${comp.countryOrScope} • ${if (comp.supportsStandings) "Scores & Table" else "Scores / Feed"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = { onToggleFollowLeague(comp, isFollowed) },
+                                modifier = Modifier.testTag("follow_league_${comp.code}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isFollowed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = if (isFollowed) "Unfollow ${comp.name}" else "Follow ${comp.name}",
+                                    tint = if (isFollowed) SportsLiveRed else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (comp.availabilityNote.isNotBlank()) {
+                            Text(
+                                text = comp.availabilityNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { onOpenLeagueMatches(comp) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Matches", maxLines = 1)
+                            }
+                            Button(
+                                onClick = { onOpenLeagueTable(comp) },
+                                colors = ButtonDefaults.buttonColors(containerColor = SportsArenaNavy),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Table", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TablesTabContent(
+    selectedComp: CompetitionInfo,
+    tableState: LeagueTableState?,
+    followedIds: Set<String>,
+    onSelectComp: (CompetitionInfo) -> Unit,
+    onToggleFollowTeam: (LeagueStandingRow, Boolean) -> Unit
+) {
+    val activeState = tableState?.takeIf { it.leagueCode == selectedComp.code }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(SportyTvRepository.COMPETITIONS, key = { "tbl_${it.code}" }) { comp ->
+                    FilterChip(
+                        selected = comp.code == selectedComp.code,
+                        onClick = { onSelectComp(comp) },
+                        label = { Text(comp.shortName) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = if (comp.sport == SportKind.BASKETBALL) SportsCourtOrange else SportsArenaNavy,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
+        }
+
+        if (activeState == null || activeState.isLoading) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = SportsArenaNavy)
+                }
+            }
+        } else if (!activeState.errorMessage.isNullOrBlank()) {
+            item {
+                EmptyStateCard(
+                    title = "Table unavailable",
+                    message = activeState.errorMessage,
+                    icon = Icons.Filled.EmojiEvents
+                )
+            }
+        } else if (activeState.rows.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    title = "Standings not published",
+                    message = activeState.note.ifBlank { "No live standings are available for ${selectedComp.name} right now." },
+                    icon = Icons.Filled.Info
+                )
+            }
+        } else {
+            val grouped = activeState.rows.groupBy { it.groupLabel }
+            grouped.forEach { (groupName, rows) ->
+                item(key = "grp_$groupName") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = groupName.ifBlank { selectedComp.name },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = SportsArenaNavy,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(SportsSoftSurface, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("#", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+                                Text("Team", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                if (selectedComp.sport == SportKind.BASKETBALL) {
+                                    Text("W", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
+                                    Text("L", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
+                                    Text("PCT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(42.dp))
+                                    Text("GB", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(34.dp))
+                                } else {
+                                    Text("P", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+                                    Text("W", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+                                    Text("GD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(32.dp))
+                                    Text("Pts", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
+                                }
+                                Spacer(modifier = Modifier.width(34.dp))
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            rows.forEach { row ->
+                                val followed = followedIds.contains(row.teamId)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = row.rank.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.width(24.dp)
+                                    )
+                                    if (!row.logoUrl.isNullOrBlank()) {
+                                        SmartEditorialImage(
+                                            imageUrl = row.logoUrl,
+                                            fallbackResId = R.drawable.img_sports_arena,
+                                            contentDescription = row.teamName,
+                                            isLogo = true,
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        text = row.teamName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (selectedComp.sport == SportKind.BASKETBALL) {
+                                        Text(row.wins, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
+                                        Text(row.losses, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
+                                        Text(row.goalDiffOrPct, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, modifier = Modifier.width(42.dp))
+                                        Text(row.pointsOrGb, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(34.dp))
+                                    } else {
+                                        Text(row.played, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+                                        Text(row.wins, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+                                        Text(row.goalDiffOrPct, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, modifier = Modifier.width(32.dp))
+                                        Text(row.pointsOrGb, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SportsArenaNavy, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
+                                    }
+                                    IconButton(
+                                        onClick = { onToggleFollowTeam(row, followed) },
+                                        modifier = Modifier.testTag("follow_team_${row.teamId}")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (followed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                            contentDescription = "Follow ${row.teamName}",
+                                            tint = if (followed) SportsLiveRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            }
+                        }
+                    }
+                }
+            }
+            if (activeState.note.isNotBlank()) {
+                item {
+                    Text(
+                        text = activeState.note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowingTabContent(
+    follows: List<UserFollow>,
+    allMatches: List<SportyMatchItem>,
+    onUnfollow: (UserFollow) -> Unit,
+    onBrowseCompetitions: () -> Unit,
+    onOpenMatch: (SportyMatchItem) -> Unit
+) {
+    val followedIds = remember(follows) { follows.map { it.targetId }.toSet() }
+    val matchingFixtures = remember(allMatches, followedIds) {
+        allMatches.filter {
+            followedIds.contains(it.leagueCode) ||
+                followedIds.contains(it.homeTeamId) ||
+                followedIds.contains(it.awayTeamId)
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (follows.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    title = "Not following any teams or leagues yet",
+                    message = "Tap the heart icon on any competition, team table row, or match detail sheet to sync your personalized sports feed.",
+                    icon = Icons.Filled.FavoriteBorder,
+                    actionLabel = "Browse Competitions",
+                    onAction = onBrowseCompetitions
+                )
+            }
+        } else {
+            item {
+                Text(
+                    text = "YOUR FOLLOWED TEAMS & LEAGUES (${follows.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SportsArenaNavy,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(follows, key = { it.id }) { f ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${f.sport} • ${f.targetType}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SportsArenaNavy,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(f.name, style = MaterialTheme.typography.titleSmall)
+                            if (f.subtitle.isNotBlank()) {
+                                Text(f.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        IconButton(onClick = { onUnfollow(f) }) {
+                            Icon(Icons.Filled.Favorite, contentDescription = "Unfollow ${f.name}", tint = SportsLiveRed)
+                        }
+                    }
+                }
+            }
+
+            if (matchingFixtures.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "MATCHES FOR YOUR FOLLOWS (${matchingFixtures.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SportsArenaNavy,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                items(matchingFixtures, key = { "flw_${it.id}" }) { m ->
+                    SportsMatchCard(match = m, isFollowed = true, onClick = { onOpenMatch(m) })
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MatchDetailSheet(
+    match: SportyMatchItem,
+    isHomeFollowed: Boolean,
+    isAwayFollowed: Boolean,
+    isLeagueFollowed: Boolean,
+    onToggleFollow: (
+        targetId: String,
+        targetType: FollowTargetType,
+        sport: SportKind,
+        name: String,
+        subtitle: String,
+        logoUrl: String?,
+        currentlyFollowed: Boolean
+    ) -> Unit,
+    onWatchFullscreen: (VideoSource) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val videoSource: VideoSource? = remember(match) {
+        when {
+            !match.streamUrl.isNullOrBlank() -> VideoSource.DirectStream(
+                url = match.streamUrl,
+                title = "${match.homeTeam} vs ${match.awayTeam}",
+                subtitle = "${match.leagueName} • ${match.statusDetail}",
+                isLive = match.status == MatchStatus.LIVE
+            )
+            !match.youtubeVideoId.isNullOrBlank() -> VideoSource.YouTube(
+                videoId = match.youtubeVideoId,
+                title = match.highlightLabel ?: "${match.homeTeam} vs ${match.awayTeam}",
+                subtitle = match.leagueName,
+                isLive = match.status == MatchStatus.LIVE
+            )
+            else -> null
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Arena Scoreboard Header
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = SportsArenaNavy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(match.leagueName, style = MaterialTheme.typography.labelMedium, color = WarmGold, fontWeight = FontWeight.Bold)
+                        Text(match.status.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (match.status == MatchStatus.LIVE) SportsLiveRed else IvoryBright, fontWeight = FontWeight.Bold)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TeamBadgeCompact(match.homeAbbr, match.homeTeam, match.homeLogoUrl, Modifier.weight(1f))
+                        Text(
+                            text = if (match.status == MatchStatus.UPCOMING) "VS" else "${match.homeScore}  :  ${match.awayScore}",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = IvoryBright,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TeamBadgeCompact(match.awayAbbr, match.awayTeam, match.awayLogoUrl, Modifier.weight(1f))
+                    }
+                    Text(
+                        text = SportyTvRepository.formatLocalDateTime(match.kickoffUtcMs) +
+                            if (match.venue.isNotBlank()) " • ${match.venue}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Ivory.copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (match.broadcastInfo.isNotBlank()) {
+                        Text(
+                            text = "Broadcast listings: ${match.broadcastInfo}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WarmGold.copy(alpha = 0.9f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // Follow Actions (persisted in Firestore)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        onToggleFollow(
+                            match.homeTeamId.ifBlank { match.homeAbbr },
+                            FollowTargetType.TEAM,
+                            match.sport,
+                            match.homeTeam,
+                            match.leagueName,
+                            match.homeLogoUrl,
+                            isHomeFollowed
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(if (isHomeFollowed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(match.homeAbbr.ifBlank { "Home" }, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = {
+                        onToggleFollow(
+                            match.awayTeamId.ifBlank { match.awayAbbr },
+                            FollowTargetType.TEAM,
+                            match.sport,
+                            match.awayTeam,
+                            match.leagueName,
+                            match.awayLogoUrl,
+                            isAwayFollowed
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(if (isAwayFollowed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(match.awayAbbr.ifBlank { "Away" }, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = {
+                        onToggleFollow(
+                            match.leagueCode,
+                            FollowTargetType.LEAGUE,
+                            match.sport,
+                            match.leagueName,
+                            match.regionGroup,
+                            null,
+                            isLeagueFollowed
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(if (isLeagueFollowed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("League", maxLines = 1)
+                }
+            }
+
+            if (match.matchSummaryNote.isNotBlank()) {
+                Text(match.matchSummaryNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+
+            if (match.keyEvents.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Key Match Events", style = MaterialTheme.typography.labelLarge, color = SportsArenaNavy)
+                        match.keyEvents.forEach { ev ->
+                            Text("• $ev", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            // Official / Licensed Highlights & Video Section (never shows a broken player!)
+            Text("Highlights & Broadcast", style = MaterialTheme.typography.titleMedium, color = SportsArenaNavy)
+            if (videoSource != null) {
+                InAppVideoPlayer(source = videoSource)
+                Button(
+                    onClick = { onWatchFullscreen(videoSource) },
+                    colors = ButtonDefaults.buttonColors(containerColor = SportsArenaNavy),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Open Fullscreen")
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = SportsSoftSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = SportsArenaNavy, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = if (match.status == MatchStatus.FINISHED) {
+                                    "Official Highlights Unavailable"
+                                } else {
+                                    "Licensed Stream Not Configured"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = SportsArenaNavy
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (match.status == MatchStatus.FINISHED) {
+                                    "No official or properly licensed highlight video is linked for this completed match yet. Add a licensed video feed in SPORTY_TV_SCHEDULE_URL to play highlights inside the app."
+                                } else {
+                                    "Configure an authorized HLS (.m3u8) or MP4 URL in SPORTY_TV_STREAM_URL to watch live matches inside this screen without external redirects."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
     }
 }

@@ -67,6 +67,7 @@ test("Unauthenticated users are denied across all collections", async () => {
   await assertFails(unauth.collection("users").doc(ALICE_UID).get());
   await assertFails(unauth.collection("users").doc(ALICE_UID).set(makeProfilePayload(ALICE_UID)));
   await assertFails(unauth.collection("users").doc(ALICE_UID).collection("bookmarks").get());
+  await assertFails(unauth.collection("users").doc(ALICE_UID).collection("follows").get());
   await assertFails(unauth.collection("users").doc(ALICE_UID).collection("enquiries").get());
   await assertFails(unauth.collection("users").doc(ALICE_UID).collection("notifications").get());
 });
@@ -80,12 +81,24 @@ test("Owner can create profile, start trial once, send payment enquiry, and cann
   await assertFails(profileRef.set(makeProfilePayload(ALICE_UID, { membershipStatus: "TRIAL_ACTIVE" })));
   await assertFails(profileRef.set(makeProfilePayload(ALICE_UID, { id: ALICE_UID })));
   await assertFails(profileRef.set(makeProfilePayload(ALICE_UID, { role: "admin" })));
-  await assertSucceeds(profileRef.set(makeProfilePayload(ALICE_UID)));
+  await assertFails(profileRef.set(makeProfilePayload(ALICE_UID, { photoUrl: "http://insecure.example/a.png" })));
+  await assertSucceeds(profileRef.set(makeProfilePayload(ALICE_UID, { prefSportsAlerts: true })));
 
-  // Update alert prefs
+  // Update alert prefs and profile settings (bio, homeRegion, prefSportsAlerts)
   await assertSucceeds(
     profileRef.update({
       prefTvAlerts: false,
+      prefSportsAlerts: false,
+      bio: "Abia news and Premier League fan.",
+      homeRegion: "Umuahia, Abia State",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Reject insecure HTTP photoUrl update
+  await assertFails(
+    profileRef.update({
+      photoUrl: "http://insecure.example/avatar.jpg",
       updatedAt: pastDate(1000),
     })
   );
@@ -138,26 +151,27 @@ test("Cross-user access to profile and subcollections is strictly denied", async
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ displayName: "Hijack", updatedAt: pastDate(500) }));
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("bookmarks").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("follows").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("enquiries").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("notifications").get());
   await assertFails(aliceDb.collection("users").get());
 });
 
-test("Bookmarks, enquiries, and notifications align with Kotlin payloads and rules", async () => {
+test("Bookmarks, follows, enquiries, and notifications align with Kotlin payloads and rules", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const created = pastDate(4000);
 
-  // Bookmarks list works even when empty
+  // Bookmarks list works even when empty; SPORTS mediaType supported
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("bookmarks").get());
 
-  const bmRef = aliceDb.collection("users").doc(ALICE_UID).collection("bookmarks").doc("tv_flagship");
+  const bmRef = aliceDb.collection("users").doc(ALICE_UID).collection("bookmarks").doc("match_npfl_01");
   await assertSucceeds(
     bmRef.set({
       userId: ALICE_UID,
-      mediaId: "tv_flagship",
-      mediaType: "TV",
-      title: "Viki's TV Flagship",
-      subtitle: "News, culture & live broadcasts",
+      mediaId: "match_npfl_01",
+      mediaType: "SPORTS",
+      title: "Enyimba vs Rangers",
+      subtitle: "NPFL • Aba",
       createdAt: created,
       updatedAt: created,
     })
@@ -175,6 +189,61 @@ test("Bookmarks, enquiries, and notifications align with Kotlin payloads and rul
     })
   );
   await assertSucceeds(bmRef.delete());
+
+  // Follows subcollection CRUD and validation
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("follows").get());
+  const followRef = aliceDb.collection("users").doc(ALICE_UID).collection("follows").doc("team_enyimba");
+  await assertFails(
+    followRef.set({
+      userId: ALICE_UID,
+      targetId: "team_enyimba",
+      targetType: "CLUB",
+      sport: "FOOTBALL",
+      name: "Enyimba FC",
+      subtitle: "NPFL",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    followRef.set({
+      userId: ALICE_UID,
+      targetId: "team_enyimba",
+      targetType: "TEAM",
+      sport: "FOOTBALL",
+      name: "Enyimba FC",
+      subtitle: "NPFL",
+      logoUrl: "http://insecure.example/logo.png",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    followRef.set({
+      userId: ALICE_UID,
+      targetId: "team_enyimba",
+      targetType: "TEAM",
+      sport: "FOOTBALL",
+      name: "Enyimba FC",
+      subtitle: "NPFL • Aba",
+      logoUrl: "https://a.espncdn.com/i/teamlogos/soccer/500/enyimba.png",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    followRef.update({
+      sport: "BASKETBALL",
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertSucceeds(
+    followRef.update({
+      subtitle: "NPFL • 9x Champions",
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertSucceeds(followRef.delete());
 
   // Enquiries cannot forge CONFIRMED status
   const enqRef = aliceDb.collection("users").doc(ALICE_UID).collection("enquiries").doc("enq_001");
@@ -203,14 +272,14 @@ test("Bookmarks, enquiries, and notifications align with Kotlin payloads and rul
   );
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("enquiries").get());
 
-  // Notifications create, mark read, list
-  const notifRef = aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("welcome_001");
+  // Notifications create, mark read, list; SPORTS category supported
+  const notifRef = aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("sports_001");
   await assertSucceeds(
     notifRef.set({
       userId: ALICE_UID,
-      title: "Welcome to Viki's Media House",
-      body: "Inform. Educate. Entertain. Your member hub is ready.",
-      category: "SYSTEM",
+      title: "Matchday Update",
+      body: "NPFL and NBA live scores are now updating.",
+      category: "SPORTS",
       read: false,
       createdAt: created,
       updatedAt: created,

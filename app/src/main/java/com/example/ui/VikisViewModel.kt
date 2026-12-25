@@ -3,7 +3,10 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.CompetitionInfo
 import com.example.data.EnquiryCategory
+import com.example.data.FollowTargetType
+import com.example.data.LeagueTableState
 import com.example.data.LiveNewsRepository
 import com.example.data.MatchStatus
 import com.example.data.MediaBookmark
@@ -13,9 +16,11 @@ import com.example.data.NewsroomFeedState
 import com.example.data.PartnerMarketplaceRepository
 import com.example.data.PartnerMarketplaceState
 import com.example.data.ServiceEnquiry
+import com.example.data.SportKind
 import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
 import com.example.data.UiState
+import com.example.data.UserFollow
 import com.example.data.UserNotification
 import com.example.data.UserProfile
 import com.example.data.VikisRepository
@@ -79,6 +84,18 @@ class VikisViewModel(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = UiState.Loading
         )
+
+    val followsState: StateFlow<UiState<List<UserFollow>>> = repository.observeFollows(currentUserId)
+        .map<List<UserFollow>, UiState<List<UserFollow>>> { UiState.Success(it) }
+        .catch { error -> handleStreamError("follows", error) { emit(it) } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    private val _tableState = MutableStateFlow<LeagueTableState?>(null)
+    val tableState: StateFlow<LeagueTableState?> = _tableState.asStateFlow()
 
     private val _newsroomState = MutableStateFlow<NewsroomFeedState>(NewsroomFeedState.Loading)
     val newsroomState: StateFlow<NewsroomFeedState> = _newsroomState.asStateFlow()
@@ -171,7 +188,7 @@ class VikisViewModel(
                 val synced = liveNewsRepository.syncLatestNews()
                 _newsroomState.value = NewsroomFeedState.Loaded(
                     siteReachable = true,
-                    endpointNote = "Synced ${synced.articles.size} deduplicated stories across live RSS feeds & archive.",
+                    endpointNote = "${synced.realStoryCount} live & editorial stories + ${synced.articles.size - synced.realStoryCount} labeled demo slots (${synced.articles.size} total).",
                     articles = synced.articles,
                     lastUpdatedMs = synced.lastUpdatedMs,
                     isRefreshing = false
@@ -326,6 +343,80 @@ class VikisViewModel(
                 _statusMessage.value = it.localizedMessage ?: "Could not save notification preference."
             }
         }
+    }
+
+    fun loadLeagueTable(comp: CompetitionInfo) {
+        viewModelScope.launch {
+            _tableState.value = LeagueTableState(
+                leagueCode = comp.code,
+                leagueName = comp.name,
+                sport = comp.sport,
+                rows = emptyList(),
+                isLoading = true
+            )
+            _tableState.value = sportyTvRepository.fetchStandings(comp)
+        }
+    }
+
+    fun toggleFollow(
+        targetId: String,
+        targetType: FollowTargetType,
+        sport: SportKind,
+        name: String,
+        subtitle: String,
+        logoUrl: String?,
+        currentlyFollowed: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.toggleFollow(targetId, targetType, sport, name, subtitle, logoUrl, currentlyFollowed)
+                .onSuccess {
+                    _statusMessage.value = if (currentlyFollowed) "Unfollowed $name." else "Now following $name."
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "Could not update follows."
+                }
+        }
+    }
+
+    fun updateProfileSettings(
+        displayName: String,
+        bio: String,
+        homeRegion: String,
+        prefTvAlerts: Boolean,
+        prefNewsAlerts: Boolean,
+        prefRadioAlerts: Boolean,
+        prefMembershipAlerts: Boolean,
+        prefSportsAlerts: Boolean,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isActionLoading.value = true
+            repository.updateProfileSettings(
+                displayName = displayName,
+                bio = bio,
+                homeRegion = homeRegion,
+                prefTvAlerts = prefTvAlerts,
+                prefNewsAlerts = prefNewsAlerts,
+                prefRadioAlerts = prefRadioAlerts,
+                prefMembershipAlerts = prefMembershipAlerts,
+                prefSportsAlerts = prefSportsAlerts
+            ).onSuccess {
+                _statusMessage.value = "Profile settings saved."
+                onSuccess()
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Could not save profile settings."
+            }
+            _isActionLoading.value = false
+        }
+    }
+
+    fun buildAccountBackupJson(): String {
+        val profile = (profileState.value as? UiState.Success)?.data
+        val bookmarks = (bookmarksState.value as? UiState.Success)?.data.orEmpty()
+        val follows = (followsState.value as? UiState.Success)?.data.orEmpty()
+        val enquiries = (enquiriesState.value as? UiState.Success)?.data.orEmpty()
+        val notifications = (notificationsState.value as? UiState.Success)?.data.orEmpty()
+        return repository.buildBackupJson(profile, bookmarks, follows, enquiries, notifications)
     }
 
     fun toggleNotificationRead(notificationId: String, currentlyRead: Boolean) {

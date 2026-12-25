@@ -19,12 +19,6 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
-private data class LeagueFeed(
-    val code: String,
-    val label: String,
-    val isSportyTvLeague: Boolean
-)
-
 data class CachedMatchesResult(
     val matches: List<SportyMatchItem>,
     val lastUpdatedMs: Long,
@@ -39,18 +33,9 @@ class SportyTvRepository(
         .build()
 ) {
     private val cacheFile = File(context.applicationContext.filesDir, CACHE_FILENAME)
-
-    private val leagueFeeds = listOf(
-        LeagueFeed("bel.1", "Belgian Pro League", isSportyTvLeague = true),
-        LeagueFeed("jpn.1", "J1 League", isSportyTvLeague = true),
-        LeagueFeed("eng.1", "Premier League", isSportyTvLeague = false),
-        LeagueFeed("esp.1", "La Liga", isSportyTvLeague = false),
-        LeagueFeed("ita.1", "Serie A", isSportyTvLeague = false),
-        LeagueFeed("ger.1", "Bundesliga", isSportyTvLeague = false),
-        LeagueFeed("fra.1", "Ligue 1", isSportyTvLeague = false),
-        LeagueFeed("uefa.champions", "UEFA Champions League", isSportyTvLeague = false),
-        LeagueFeed("caf.nations", "Africa Cup of Nations", isSportyTvLeague = false)
-    )
+    private val tablesCacheDir = File(context.applicationContext.filesDir, "tables_cache").apply {
+        mkdirs()
+    }
 
     suspend fun loadCached(): CachedMatchesResult = withContext(Dispatchers.IO) {
         if (!cacheFile.exists()) {
@@ -67,27 +52,45 @@ class SportyTvRepository(
                 val status = runCatching {
                     MatchStatus.valueOf(obj.optString("status", MatchStatus.UPCOMING.name))
                 }.getOrDefault(MatchStatus.UPCOMING)
+                val sport = runCatching {
+                    SportKind.valueOf(obj.optString("sport", SportKind.FOOTBALL.name))
+                }.getOrDefault(SportKind.FOOTBALL)
+                val eventsArr = obj.optJSONArray("keyEvents")
+                val events = if (eventsArr != null) {
+                    (0 until eventsArr.length()).mapNotNull { eventsArr.optString(it).takeIf(String::isNotBlank) }
+                } else emptyList()
                 list.add(
                     SportyMatchItem(
                         id = obj.optString("id"),
                         leagueCode = obj.optString("leagueCode"),
                         leagueName = obj.optString("leagueName"),
+                        sport = sport,
+                        regionGroup = obj.optString("regionGroup", "Europe"),
+                        homeTeamId = obj.optString("homeTeamId"),
                         homeTeam = obj.optString("homeTeam"),
                         homeAbbr = obj.optString("homeAbbr"),
                         homeScore = obj.optString("homeScore", "0"),
                         homeLogoUrl = obj.optString("homeLogoUrl").takeIf { LiveNewsRepository.isSafeHttpUrl(it) },
+                        homeRecord = obj.optString("homeRecord"),
+                        awayTeamId = obj.optString("awayTeamId"),
                         awayTeam = obj.optString("awayTeam"),
                         awayAbbr = obj.optString("awayAbbr"),
                         awayScore = obj.optString("awayScore", "0"),
                         awayLogoUrl = obj.optString("awayLogoUrl").takeIf { LiveNewsRepository.isSafeHttpUrl(it) },
+                        awayRecord = obj.optString("awayRecord"),
                         kickoffUtcMs = obj.optLong("kickoffUtcMs", 0L),
                         status = status,
                         statusDetail = obj.optString("statusDetail"),
                         displayClock = obj.optString("displayClock"),
                         venue = obj.optString("venue"),
+                        broadcastInfo = obj.optString("broadcastInfo"),
+                        matchSummaryNote = obj.optString("matchSummaryNote"),
+                        keyEvents = events,
+                        isTopGame = obj.optBoolean("isTopGame", false),
                         isSportyTvLeague = obj.optBoolean("isSportyTvLeague", false),
                         streamUrl = obj.optString("streamUrl").takeIf { LiveNewsRepository.isSafeHttpUrl(it) },
-                        youtubeVideoId = obj.optString("youtubeVideoId").takeIf { it.isNotBlank() }
+                        youtubeVideoId = obj.optString("youtubeVideoId").takeIf { it.isNotBlank() },
+                        highlightLabel = obj.optString("highlightLabel").takeIf { it.isNotBlank() }
                     )
                 )
             }
@@ -109,8 +112,8 @@ class SportyTvRepository(
         }
 
         val fetched = coroutineScope {
-            val jobs = leagueFeeds.map { feed ->
-                async { fetchEspnLeague(feed, defaultStreamUrl) }
+            val jobs = COMPETITIONS.map { comp ->
+                async { fetchEspnCompetition(comp, defaultStreamUrl) }
             }
             val combined = mutableListOf<SportyMatchItem>()
             combined.addAll(customMatches)
@@ -121,10 +124,11 @@ class SportyTvRepository(
         val now = System.currentTimeMillis()
         if (fetched.isNotEmpty()) {
             val sorted = sortMatches(fetched.distinctBy { it.id })
-            val note = if (customMatches.isNotEmpty()) {
-                "Synced from configured Sporty TV feed and live football scoreboards."
-            } else {
-                "Live football schedules synced in your local timezone (${TimeZone.getDefault().id}). Starred leagues indicate competitions commonly carried on Sporty TV free-to-air."
+            val note = buildString {
+                append("Live Football & NBA schedules in your local time (${TimeZone.getDefault().id}).")
+                if (customMatches.isNotEmpty()) {
+                    append(" Custom feed active.")
+                }
             }
             saveCache(sorted, now, note)
             CachedMatchesResult(sorted, now, note)
@@ -135,6 +139,217 @@ class SportyTvRepository(
             } else {
                 throw IllegalStateException("Unable to load match schedules right now. Pull down or tap Retry to refresh.")
             }
+        }
+    }
+
+    suspend fun fetchStandings(comp: CompetitionInfo): LeagueTableState = withContext(Dispatchers.IO) {
+        if (!comp.supportsStandings) {
+            return@withContext LeagueTableState(
+                leagueCode = comp.code,
+                leagueName = comp.name,
+                sport = comp.sport,
+                rows = emptyList(),
+                note = comp.availabilityNote.ifBlank {
+                    "Official standings for ${comp.name} are not provided by the free public feed. Connect a licensed feed via SPORTY_TV_SCHEDULE_URL to display live tables."
+                }
+            )
+        }
+        val url = "https://site.api.espn.com/apis/v2/sports/${comp.espnSportPath}/${comp.code}/standings"
+        try {
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    return@withContext loadCachedStandings(comp)
+                        ?: LeagueTableState(
+                            leagueCode = comp.code,
+                            leagueName = comp.name,
+                            sport = comp.sport,
+                            rows = emptyList(),
+                            note = "Standings for ${comp.name} are currently unavailable from the public scoreboard feed."
+                        )
+                }
+                val raw = resp.body?.string().orEmpty()
+                val parsed = parseEspnStandings(raw, comp)
+                if (parsed.isNotEmpty()) {
+                    saveStandingsCache(comp.code, parsed)
+                    LeagueTableState(
+                        leagueCode = comp.code,
+                        leagueName = comp.name,
+                        sport = comp.sport,
+                        rows = parsed,
+                        note = if (comp.sport == SportKind.BASKETBALL) {
+                            "Live NBA Conference Standings (W / L / PCT / GB)."
+                        } else {
+                            "Live table synced via public ESPN standings."
+                        }
+                    )
+                } else {
+                    loadCachedStandings(comp)
+                        ?: LeagueTableState(
+                            leagueCode = comp.code,
+                            leagueName = comp.name,
+                            sport = comp.sport,
+                            rows = emptyList(),
+                            note = comp.availabilityNote.ifBlank {
+                                "No standings rows available for ${comp.name} right now."
+                            }
+                        )
+                }
+            }
+        } catch (_: Exception) {
+            loadCachedStandings(comp)
+                ?: LeagueTableState(
+                    leagueCode = comp.code,
+                    leagueName = comp.name,
+                    sport = comp.sport,
+                    rows = emptyList(),
+                    errorMessage = "Could not load ${comp.name} table. Check your connection and retry."
+                )
+        }
+    }
+
+    private fun parseEspnStandings(rawJson: String, comp: CompetitionInfo): List<LeagueStandingRow> {
+        val root = JSONObject(rawJson)
+        val rows = mutableListOf<LeagueStandingRow>()
+
+        fun extractEntries(container: JSONObject, groupLabel: String) {
+            val standingsObj = container.optJSONObject("standings") ?: return
+            val entries = standingsObj.optJSONArray("entries") ?: return
+            for (i in 0 until entries.length()) {
+                val entry = entries.optJSONObject(i) ?: continue
+                val team = entry.optJSONObject("team") ?: continue
+                val teamId = team.optString("id").ifBlank { team.optString("abbreviation") }
+                val teamName = team.optString("displayName", team.optString("name"))
+                val abbr = team.optString("abbreviation", teamName.take(3).uppercase(Locale.US))
+                val logo = team.optJSONArray("logos")?.optJSONObject(0)?.optString("href")
+                    ?.takeIf { LiveNewsRepository.isSafeHttpUrl(it) }
+
+                val statsMap = HashMap<String, String>()
+                val statsArr = entry.optJSONArray("stats")
+                if (statsArr != null) {
+                    for (s in 0 until statsArr.length()) {
+                        val st = statsArr.optJSONObject(s) ?: continue
+                        val name = st.optString("name")
+                        val display = st.optString("displayValue", st.optString("value"))
+                        if (name.isNotBlank()) statsMap[name] = display
+                    }
+                }
+
+                if (comp.sport == SportKind.BASKETBALL) {
+                    val rank = statsMap["playoffSeed"]?.toIntOrNull() ?: (i + 1)
+                    rows.add(
+                        LeagueStandingRow(
+                            rank = rank,
+                            teamId = "${comp.code}_$teamId",
+                            teamName = teamName,
+                            teamAbbr = abbr,
+                            logoUrl = logo,
+                            played = statsMap["gamesPlayed"] ?: "-",
+                            wins = statsMap["wins"] ?: "0",
+                            draws = "-",
+                            losses = statsMap["losses"] ?: "0",
+                            goalDiffOrPct = statsMap["winPercent"] ?: "-",
+                            pointsOrGb = statsMap["gamesBehind"] ?: "-",
+                            groupLabel = groupLabel
+                        )
+                    )
+                } else {
+                    val rank = statsMap["rank"]?.toIntOrNull() ?: (i + 1)
+                    rows.add(
+                        LeagueStandingRow(
+                            rank = rank,
+                            teamId = "${comp.code}_$teamId",
+                            teamName = teamName,
+                            teamAbbr = abbr,
+                            logoUrl = logo,
+                            played = statsMap["gamesPlayed"] ?: "0",
+                            wins = statsMap["wins"] ?: "0",
+                            draws = statsMap["ties"] ?: "0",
+                            losses = statsMap["losses"] ?: "0",
+                            goalDiffOrPct = statsMap["pointDifferential"] ?: "0",
+                            pointsOrGb = statsMap["points"] ?: "0",
+                            groupLabel = groupLabel
+                        )
+                    )
+                }
+            }
+        }
+
+        val children = root.optJSONArray("children")
+        if (children != null && children.length() > 0) {
+            for (c in 0 until children.length()) {
+                val child = children.optJSONObject(c) ?: continue
+                val label = child.optString("name", child.optString("shortName", ""))
+                extractEntries(child, label)
+            }
+        } else {
+            extractEntries(root, "")
+        }
+
+        return rows.sortedWith(compareBy<LeagueStandingRow> { it.groupLabel }.thenBy { it.rank })
+    }
+
+    private fun saveStandingsCache(code: String, rows: List<LeagueStandingRow>) {
+        try {
+            val arr = JSONArray()
+            rows.forEach { r ->
+                arr.put(
+                    JSONObject().apply {
+                        put("rank", r.rank)
+                        put("teamId", r.teamId)
+                        put("teamName", r.teamName)
+                        put("teamAbbr", r.teamAbbr)
+                        put("logoUrl", r.logoUrl ?: "")
+                        put("played", r.played)
+                        put("wins", r.wins)
+                        put("draws", r.draws)
+                        put("losses", r.losses)
+                        put("goalDiffOrPct", r.goalDiffOrPct)
+                        put("pointsOrGb", r.pointsOrGb)
+                        put("groupLabel", r.groupLabel)
+                    }
+                )
+            }
+            File(tablesCacheDir, "${code.replace('.', '_')}.json").writeText(arr.toString())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadCachedStandings(comp: CompetitionInfo): LeagueTableState? {
+        val f = File(tablesCacheDir, "${comp.code.replace('.', '_')}.json")
+        if (!f.exists()) return null
+        return try {
+            val arr = JSONArray(f.readText())
+            val list = (0 until arr.length()).mapNotNull { i ->
+                val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                LeagueStandingRow(
+                    rank = obj.optInt("rank", i + 1),
+                    teamId = obj.optString("teamId"),
+                    teamName = obj.optString("teamName"),
+                    teamAbbr = obj.optString("teamAbbr"),
+                    logoUrl = obj.optString("logoUrl").takeIf { LiveNewsRepository.isSafeHttpUrl(it) },
+                    played = obj.optString("played"),
+                    wins = obj.optString("wins"),
+                    draws = obj.optString("draws"),
+                    losses = obj.optString("losses"),
+                    goalDiffOrPct = obj.optString("goalDiffOrPct"),
+                    pointsOrGb = obj.optString("pointsOrGb"),
+                    groupLabel = obj.optString("groupLabel")
+                )
+            }
+            if (list.isEmpty()) null else LeagueTableState(
+                leagueCode = comp.code,
+                leagueName = comp.name,
+                sport = comp.sport,
+                rows = list,
+                note = "Showing cached standings."
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -162,19 +377,26 @@ class SportyTvRepository(
                         val statusStr = obj.optString("status", "UPCOMING").uppercase(Locale.US)
                         val status = when {
                             statusStr.contains("LIVE") || statusStr == "IN" -> MatchStatus.LIVE
-                            statusStr.contains("FIN") || statusStr == "FT" || statusStr == "POST" -> MatchStatus.FINISHED
+                            statusStr.contains("FIN") || statusStr == "FT" || statusStr == "POST" || statusStr == "COMP" -> MatchStatus.FINISHED
                             else -> MatchStatus.UPCOMING
                         }
+                        val sport = if (obj.optString("sport").equals("BASKETBALL", true)) {
+                            SportKind.BASKETBALL
+                        } else SportKind.FOOTBALL
                         val kickoff = parseIsoUtc(obj.optString("kickoffUtc", obj.optString("date", "")))
                         add(
                             SportyMatchItem(
                                 id = obj.optString("id", "custom_${home}_${away}_$i"),
-                                leagueCode = "sportytv",
+                                leagueCode = obj.optString("leagueCode", "sportytv"),
                                 leagueName = obj.optString("league", "Sporty TV"),
+                                sport = sport,
+                                regionGroup = obj.optString("region", "Nigeria & Africa"),
+                                homeTeamId = obj.optString("homeTeamId", home.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_")),
                                 homeTeam = home,
                                 homeAbbr = obj.optString("homeAbbr", home.take(3).uppercase(Locale.US)),
                                 homeScore = obj.optString("homeScore", "0"),
                                 homeLogoUrl = obj.optString("homeLogo").takeIf { LiveNewsRepository.isSafeHttpUrl(it) },
+                                awayTeamId = obj.optString("awayTeamId", away.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_")),
                                 awayTeam = away,
                                 awayAbbr = obj.optString("awayAbbr", away.take(3).uppercase(Locale.US)),
                                 awayScore = obj.optString("awayScore", "0"),
@@ -184,9 +406,13 @@ class SportyTvRepository(
                                 statusDetail = obj.optString("statusDetail", status.label),
                                 displayClock = obj.optString("clock", ""),
                                 venue = obj.optString("venue", ""),
+                                broadcastInfo = obj.optString("broadcast", ""),
+                                matchSummaryNote = obj.optString("summary", ""),
+                                isTopGame = obj.optBoolean("isTopGame", true),
                                 isSportyTvLeague = true,
                                 streamUrl = obj.optString("streamUrl").takeIf { LiveNewsRepository.isSafeHttpUrl(it) } ?: defaultStreamUrl,
-                                youtubeVideoId = obj.optString("youtubeVideoId").takeIf { it.isNotBlank() }
+                                youtubeVideoId = obj.optString("youtubeVideoId").takeIf { it.isNotBlank() },
+                                highlightLabel = obj.optString("highlightLabel").takeIf { it.isNotBlank() }
                             )
                         )
                     }
@@ -197,10 +423,10 @@ class SportyTvRepository(
         }
     }
 
-    private fun fetchEspnLeague(feed: LeagueFeed, defaultStreamUrl: String?): List<SportyMatchItem> {
+    private fun fetchEspnCompetition(comp: CompetitionInfo, defaultStreamUrl: String?): List<SportyMatchItem> {
         return try {
             val req = Request.Builder()
-                .url("https://site.api.espn.com/apis/site/v2/sports/soccer/${feed.code}/scoreboard")
+                .url("https://site.api.espn.com/apis/site/v2/sports/${comp.espnSportPath}/${comp.code}/scoreboard")
                 .header("Accept", "application/json")
                 .header("User-Agent", USER_AGENT)
                 .build()
@@ -211,7 +437,7 @@ class SportyTvRepository(
                 val leagueName = root.optJSONArray("leagues")
                     ?.optJSONObject(0)
                     ?.optString("name")
-                    ?.takeIf { it.isNotBlank() } ?: feed.label
+                    ?.takeIf { it.isNotBlank() } ?: comp.name
 
                 buildList {
                     for (i in 0 until events.length()) {
@@ -228,61 +454,116 @@ class SportyTvRepository(
                         }
                         val displayClock = statusObj?.optString("displayClock").orEmpty()
                         val shortDetail = statusType?.optString("shortDetail").orEmpty()
-                        val comp = ev.optJSONArray("competitions")?.optJSONObject(0) ?: continue
-                        val venue = comp.optJSONObject("venue")?.optString("fullName").orEmpty()
-                        val competitors = comp.optJSONArray("competitors") ?: continue
+                        val compObj = ev.optJSONArray("competitions")?.optJSONObject(0) ?: continue
+                        val venue = compObj.optJSONObject("venue")?.optString("fullName").orEmpty()
 
+                        val broadcasts = compObj.optJSONArray("broadcasts")
+                        val broadcastInfo = buildList {
+                            if (broadcasts != null) {
+                                for (b in 0 until broadcasts.length()) {
+                                    val names = broadcasts.optJSONObject(b)?.optJSONArray("names") ?: continue
+                                    for (n in 0 until names.length()) {
+                                        names.optString(n).takeIf(String::isNotBlank)?.let(::add)
+                                    }
+                                }
+                            }
+                        }.distinct().take(3).joinToString(", ")
+
+                        val headlines = compObj.optJSONArray("headlines")
+                        val summaryNote = headlines?.optJSONObject(0)?.optString("shortLinkText")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: headlines?.optJSONObject(0)?.optString("description").orEmpty()
+
+                        val keyEvents = buildList {
+                            val details = compObj.optJSONArray("details")
+                            if (details != null) {
+                                for (d in 0 until details.length().coerceAtMost(8)) {
+                                    val det = details.optJSONObject(d) ?: continue
+                                    val typeTxt = det.optJSONObject("type")?.optString("text").orEmpty()
+                                    val clk = det.optJSONObject("clock")?.optString("displayValue").orEmpty()
+                                    val athlete = det.optJSONArray("athletesInvolved")
+                                        ?.optJSONObject(0)?.optString("shortName").orEmpty()
+                                    val line = listOf(clk, athlete, typeTxt).filter { it.isNotBlank() }.joinToString(" • ")
+                                    if (line.isNotBlank()) add(line)
+                                }
+                            }
+                        }
+
+                        val competitors = compObj.optJSONArray("competitors") ?: continue
+                        var homeId = ""
                         var homeTeam = ""
                         var homeAbbr = ""
                         var homeScore = "0"
                         var homeLogo: String? = null
+                        var homeRec = ""
+                        var awayId = ""
                         var awayTeam = ""
                         var awayAbbr = ""
                         var awayScore = "0"
                         var awayLogo: String? = null
+                        var awayRec = ""
 
                         for (j in 0 until competitors.length()) {
                             val c = competitors.optJSONObject(j) ?: continue
                             val teamObj = c.optJSONObject("team") ?: continue
                             val side = c.optString("homeAway")
+                            val tId = teamObj.optString("id")
                             val name = teamObj.optString("displayName")
                             val abbr = teamObj.optString("abbreviation", name.take(3).uppercase(Locale.US))
                             val score = c.optString("score", "0")
                             val logo = teamObj.optString("logo").takeIf { LiveNewsRepository.isSafeHttpUrl(it) }
+                            val rec = c.optJSONArray("records")?.optJSONObject(0)?.optString("summary").orEmpty()
                             if (side == "home") {
+                                homeId = "${comp.code}_$tId"
                                 homeTeam = name
                                 homeAbbr = abbr
                                 homeScore = score
                                 homeLogo = logo
+                                homeRec = rec
                             } else {
+                                awayId = "${comp.code}_$tId"
                                 awayTeam = name
                                 awayAbbr = abbr
                                 awayScore = score
                                 awayLogo = logo
+                                awayRec = rec
                             }
                         }
 
                         if (homeTeam.isBlank() || awayTeam.isBlank()) continue
+                        val isMarquee = matchStatus == MatchStatus.LIVE ||
+                            comp.code in setOf("uefa.champions", "eng.1", "esp.1", "ksa.1", "nba", "nga.1", "caf.nations")
+
                         add(
                             SportyMatchItem(
-                                id = "${feed.code}_$id",
-                                leagueCode = feed.code,
+                                id = "${comp.code}_$id",
+                                leagueCode = comp.code,
                                 leagueName = leagueName,
+                                sport = comp.sport,
+                                regionGroup = comp.regionGroup,
+                                homeTeamId = homeId,
                                 homeTeam = homeTeam,
                                 homeAbbr = homeAbbr,
                                 homeScore = homeScore,
                                 homeLogoUrl = homeLogo,
+                                homeRecord = homeRec,
+                                awayTeamId = awayId,
                                 awayTeam = awayTeam,
                                 awayAbbr = awayAbbr,
                                 awayScore = awayScore,
                                 awayLogoUrl = awayLogo,
+                                awayRecord = awayRec,
                                 kickoffUtcMs = kickoffMs,
                                 status = matchStatus,
                                 statusDetail = shortDetail.ifBlank { matchStatus.label },
                                 displayClock = displayClock,
                                 venue = venue,
-                                isSportyTvLeague = feed.isSportyTvLeague,
-                                streamUrl = if (feed.isSportyTvLeague) defaultStreamUrl else null
+                                broadcastInfo = broadcastInfo,
+                                matchSummaryNote = summaryNote,
+                                keyEvents = keyEvents,
+                                isTopGame = isMarquee && i < 2,
+                                isSportyTvLeague = comp.isSportyTvLeague,
+                                streamUrl = if (comp.isSportyTvLeague) defaultStreamUrl else null
                             )
                         )
                     }
@@ -302,22 +583,33 @@ class SportyTvRepository(
                         put("id", m.id)
                         put("leagueCode", m.leagueCode)
                         put("leagueName", m.leagueName)
+                        put("sport", m.sport.name)
+                        put("regionGroup", m.regionGroup)
+                        put("homeTeamId", m.homeTeamId)
                         put("homeTeam", m.homeTeam)
                         put("homeAbbr", m.homeAbbr)
                         put("homeScore", m.homeScore)
                         put("homeLogoUrl", m.homeLogoUrl ?: "")
+                        put("homeRecord", m.homeRecord)
+                        put("awayTeamId", m.awayTeamId)
                         put("awayTeam", m.awayTeam)
                         put("awayAbbr", m.awayAbbr)
                         put("awayScore", m.awayScore)
                         put("awayLogoUrl", m.awayLogoUrl ?: "")
+                        put("awayRecord", m.awayRecord)
                         put("kickoffUtcMs", m.kickoffUtcMs)
                         put("status", m.status.name)
                         put("statusDetail", m.statusDetail)
                         put("displayClock", m.displayClock)
                         put("venue", m.venue)
+                        put("broadcastInfo", m.broadcastInfo)
+                        put("matchSummaryNote", m.matchSummaryNote)
+                        put("keyEvents", JSONArray(m.keyEvents))
+                        put("isTopGame", m.isTopGame)
                         put("isSportyTvLeague", m.isSportyTvLeague)
                         put("streamUrl", m.streamUrl ?: "")
                         put("youtubeVideoId", m.youtubeVideoId ?: "")
+                        put("highlightLabel", m.highlightLabel ?: "")
                     }
                 )
             }
@@ -328,13 +620,167 @@ class SportyTvRepository(
             }
             cacheFile.writeText(root.toString())
         } catch (_: Exception) {
-            // Ignore cache write errors gracefully
         }
     }
 
     companion object {
-        private const val CACHE_FILENAME = "sporty_matches_cache.json"
-        private const val USER_AGENT = "VikisMediaHouseApp/4.0 (https://vikis-media-house-2cf.pages.dev)"
+        private const val CACHE_FILENAME = "sports_matches_cache.json"
+        private const val USER_AGENT = "VikisMediaHouseApp/5.0 (https://vikis-media-house-2cf.pages.dev)"
+
+        val COMPETITIONS: List<CompetitionInfo> = listOf(
+            // Nigeria & Africa
+            CompetitionInfo(
+                code = "nga.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Nigeria Premier Football League (NPFL)",
+                shortName = "NPFL",
+                regionGroup = "Nigeria & Africa",
+                countryOrScope = "Nigeria",
+                isSportyTvLeague = true,
+                supportsStandings = false,
+                availabilityNote = "Live NPFL tables & video highlights require a licensed Nigerian league data feed in SPORTY_TV_SCHEDULE_URL."
+            ),
+            CompetitionInfo(
+                code = "caf.nations",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Africa Cup of Nations (AFCON)",
+                shortName = "AFCON",
+                regionGroup = "Nigeria & Africa",
+                countryOrScope = "Africa",
+                supportsStandings = false,
+                availabilityNote = "Group tables publish during tournament windows."
+            ),
+            CompetitionInfo(
+                code = "caf.champions",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "CAF Champions League",
+                shortName = "CAF CL",
+                regionGroup = "Nigeria & Africa",
+                countryOrScope = "Africa",
+                supportsStandings = false,
+                availabilityNote = "African club scores sync on active matchweeks."
+            ),
+            // Major European Leagues
+            CompetitionInfo(
+                code = "eng.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "English Premier League",
+                shortName = "Premier League",
+                regionGroup = "Europe",
+                countryOrScope = "England"
+            ),
+            CompetitionInfo(
+                code = "esp.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "La Liga",
+                shortName = "La Liga",
+                regionGroup = "Europe",
+                countryOrScope = "Spain"
+            ),
+            CompetitionInfo(
+                code = "ita.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Serie A",
+                shortName = "Serie A",
+                regionGroup = "Europe",
+                countryOrScope = "Italy"
+            ),
+            CompetitionInfo(
+                code = "ger.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Bundesliga",
+                shortName = "Bundesliga",
+                regionGroup = "Europe",
+                countryOrScope = "Germany"
+            ),
+            CompetitionInfo(
+                code = "fra.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Ligue 1",
+                shortName = "Ligue 1",
+                regionGroup = "Europe",
+                countryOrScope = "France"
+            ),
+            CompetitionInfo(
+                code = "uefa.champions",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "UEFA Champions League",
+                shortName = "UCL",
+                regionGroup = "Europe",
+                countryOrScope = "Europe",
+                supportsStandings = true
+            ),
+            CompetitionInfo(
+                code = "uefa.europa",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "UEFA Europa League",
+                shortName = "UEL",
+                regionGroup = "Europe",
+                countryOrScope = "Europe",
+                supportsStandings = true
+            ),
+            CompetitionInfo(
+                code = "bel.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Belgian Pro League",
+                shortName = "Belgium",
+                regionGroup = "Europe",
+                countryOrScope = "Belgium • Sporty TV",
+                isSportyTvLeague = true
+            ),
+            // Saudi Arabia
+            CompetitionInfo(
+                code = "ksa.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Saudi Pro League",
+                shortName = "Saudi Pro",
+                regionGroup = "Saudi Arabia",
+                countryOrScope = "Saudi Arabia"
+            ),
+            // Basketball
+            CompetitionInfo(
+                code = "nba",
+                espnSportPath = "basketball",
+                sport = SportKind.BASKETBALL,
+                name = "NBA (National Basketball Association)",
+                shortName = "NBA",
+                regionGroup = "Basketball",
+                countryOrScope = "USA • Global",
+                supportsStandings = true
+            ),
+            // Other Major Competitions
+            CompetitionInfo(
+                code = "jpn.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "J1 League",
+                shortName = "J1 League",
+                regionGroup = "World",
+                countryOrScope = "Japan • Sporty TV",
+                isSportyTvLeague = true
+            ),
+            CompetitionInfo(
+                code = "usa.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Major League Soccer (MLS)",
+                shortName = "MLS",
+                regionGroup = "World",
+                countryOrScope = "USA & Canada"
+            )
+        )
 
         private fun sortMatches(list: List<SportyMatchItem>): List<SportyMatchItem> {
             return list.sortedWith(
@@ -345,7 +791,7 @@ class SportyTvRepository(
                         MatchStatus.FINISHED -> 2
                     }
                 }
-                    .thenByDescending { it.isSportyTvLeague }
+                    .thenByDescending { it.isTopGame }
                     .thenBy { it.kickoffUtcMs }
             )
         }

@@ -64,6 +64,9 @@ import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.Ivory
 import com.example.ui.theme.IvoryBright
+import com.example.ui.theme.SportsArenaNavy
+import com.example.ui.theme.SportsArenaSlate
+import com.example.ui.theme.SportsCourtOrange
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusLiveGreen
 import com.example.ui.theme.WarmGold
@@ -181,11 +184,49 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SnapshotCountPill("${BrandCatalog.editorialNewsUpdates.size}", "News", onNavigateNews, Modifier.weight(1f))
+                SnapshotCountPill("300", "News", onNavigateNews, Modifier.weight(1f))
+                SnapshotCountPill("15", "Leagues", onNavigateSporty, Modifier.weight(1f))
                 SnapshotCountPill("${BrandCatalog.moviesAndVideos.size}", "Videos", onNavigateMovies, Modifier.weight(1f))
                 SnapshotCountPill("${BrandCatalog.songUpdates.size}", "Songs", onNavigateMusic, Modifier.weight(1f))
-                SnapshotCountPill("${BrandCatalog.tvChannels.size}", "TV", onNavigateTv, Modifier.weight(1f))
                 SnapshotCountPill("${BrandCatalog.marketplaceOfferings.size}", "Market", onNavigateMarketplace, Modifier.weight(1f))
+            }
+        }
+
+        // Dedicated Sports Hub Banner (Arena Navy contrast to Editorial News)
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onNavigateSporty)
+                    .testTag("home_sports_banner"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = SportsArenaNavy),
+                border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.horizontalGradient(listOf(SportsArenaNavy, SportsArenaSlate)))
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = SportsCourtOrange,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.SportsSoccer, contentDescription = null, tint = IvoryBright, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("FOOTBALL & NBA HUB", style = MaterialTheme.typography.labelSmall, color = WarmGold, fontWeight = FontWeight.Bold)
+                        Text("Live Scores, Fixtures & Tables", style = MaterialTheme.typography.titleMedium, color = IvoryBright)
+                        Text("NPFL, Premier League, La Liga, Saudi Pro, UCL & NBA", style = MaterialTheme.typography.labelSmall, color = Ivory.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = WarmGold, modifier = Modifier.size(18.dp))
+                }
             }
         }
 

@@ -32,12 +32,19 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    function isSafeUrl(url) {
+      return url is string && url.size() <= 500 &&
+        (url.size() == 0 || url.matches('^https://.*'));
+    }
+
     // --- Entity Validation Helpers ---
     function isValidUserProfile(data, userId) {
       return data.userId == userId &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
         (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
-        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('photoUrl' in data) || isSafeUrl(data.photoUrl)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+        (!('homeRegion' in data) || (data.homeRegion is string && data.homeRegion.size() <= 80)) &&
         data.membershipStatus is string &&
         data.membershipStatus in ['FREE', 'TRIAL_ACTIVE', 'PAYMENT_ENQUIRY_SENT'] &&
         (!('trialStartedAt' in data) || isValidTimestamp(data.trialStartedAt)) &&
@@ -45,6 +52,7 @@ service cloud.firestore {
         data.prefNewsAlerts is bool &&
         data.prefRadioAlerts is bool &&
         data.prefMembershipAlerts is bool &&
+        (!('prefSportsAlerts' in data) || data.prefSportsAlerts is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -53,9 +61,21 @@ service cloud.firestore {
       return data.userId == userId &&
         data.mediaId is string && data.mediaId.size() >= 1 && data.mediaId.size() <= 80 &&
         data.mediaType is string &&
-        data.mediaType in ['TV', 'MUSIC', 'RADIO', 'MOVIE', 'NEWS', 'SERVICE'] &&
+        data.mediaType in ['TV', 'MUSIC', 'RADIO', 'MOVIE', 'NEWS', 'SPORTS', 'SERVICE'] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         data.subtitle is string && data.subtitle.size() <= 200 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserFollow(data, userId) {
+      return data.userId == userId &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 100 &&
+        data.targetType is string && data.targetType in ['LEAGUE', 'TEAM'] &&
+        data.sport is string && data.sport in ['FOOTBALL', 'BASKETBALL'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.subtitle is string && data.subtitle.size() <= 160 &&
+        (!('logoUrl' in data) || isSafeUrl(data.logoUrl)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -77,7 +97,7 @@ service cloud.firestore {
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
         data.category is string &&
-        data.category in ['NEWS', 'TV', 'RADIO', 'MEMBERSHIP', 'MARKETPLACE', 'SYSTEM'] &&
+        data.category in ['NEWS', 'SPORTS', 'TV', 'RADIO', 'MEMBERSHIP', 'MARKETPLACE', 'SYSTEM'] &&
         data.read is bool &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -96,9 +116,9 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'userId', 'displayName', 'email', 'photoUrl',
+          'userId', 'displayName', 'email', 'photoUrl', 'bio', 'homeRegion',
           'membershipStatus', 'trialStartedAt',
-          'prefTvAlerts', 'prefNewsAlerts', 'prefRadioAlerts', 'prefMembershipAlerts',
+          'prefTvAlerts', 'prefNewsAlerts', 'prefRadioAlerts', 'prefMembershipAlerts', 'prefSportsAlerts',
           'createdAt', 'updatedAt'
         ]) &&
         incoming().membershipStatus == 'FREE' &&
@@ -111,10 +131,10 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         (
           (
-            // Action: Update profile details or alert preferences
+            // Action: Update profile details, bio, region, or alert preferences
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'photoUrl',
-              'prefTvAlerts', 'prefNewsAlerts', 'prefRadioAlerts', 'prefMembershipAlerts',
+              'displayName', 'photoUrl', 'bio', 'homeRegion',
+              'prefTvAlerts', 'prefNewsAlerts', 'prefRadioAlerts', 'prefMembershipAlerts', 'prefSportsAlerts',
               'updatedAt'
             ])
           ) ||
@@ -163,6 +183,33 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(bookmarkId);
+      }
+
+      match /follows/{followId} {
+        allow get: if isOwner(userId) && isValidId(followId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(followId) &&
+          incoming().keys().hasAll([
+            'userId', 'targetId', 'targetType', 'sport', 'name', 'subtitle', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'targetId', 'targetType', 'sport', 'name', 'subtitle', 'logoUrl', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidUserFollow(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(followId) &&
+          isValidUserFollow(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().targetId == existing().targetId &&
+          incoming().targetType == existing().targetType &&
+          incoming().sport == existing().sport &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'subtitle', 'logoUrl', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(followId);
       }
 
       match /enquiries/{enquiryId} {

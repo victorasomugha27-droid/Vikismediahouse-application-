@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,14 +22,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,12 +44,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +71,7 @@ import com.example.data.MediaBookmark
 import com.example.data.MembershipStatus
 import com.example.data.ServiceEnquiry
 import com.example.data.UiState
+import com.example.data.UserFollow
 import com.example.data.UserProfile
 import com.example.ui.components.BrandEmblem
 import com.example.ui.components.EditorialSectionHeader
@@ -59,26 +82,128 @@ import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.ForestGreenSoft
 import com.example.ui.theme.Ivory
 import com.example.ui.theme.IvoryBright
+import com.example.ui.theme.SportsLiveRed
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusLiveGreen
 import com.example.ui.theme.WarmGold
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 @Composable
 fun AccountScreen(
     profileState: UiState<UserProfile?>,
     bookmarks: List<MediaBookmark>,
+    follows: List<UserFollow>,
     enquiries: List<ServiceEnquiry>,
     unreadCount: Int,
     isActionLoading: Boolean,
     onStartTrial: () -> Unit,
     onLogPaymentEnquiry: () -> Unit,
+    onSaveProfileSettings: (
+        displayName: String,
+        bio: String,
+        homeRegion: String,
+        prefTvAlerts: Boolean,
+        prefNewsAlerts: Boolean,
+        prefRadioAlerts: Boolean,
+        prefMembershipAlerts: Boolean,
+        prefSportsAlerts: Boolean
+    ) -> Unit,
+    onBuildBackupJson: () -> String,
     onRemoveBookmark: (String) -> Unit,
+    onUnfollow: (UserFollow) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val profile = (profileState as? UiState.Success)?.data
     val status = MembershipStatus.fromRaw(profile?.membershipStatus)
+
+    val avatarFile = remember(context) {
+        File(File(context.filesDir, "uploads").apply { mkdirs() }, "profile_avatar.jpg")
+    }
+    var localAvatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var storageMessage by remember { mutableStateOf<String?>(null) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(avatarFile.absolutePath) {
+        localAvatarBitmap = withContext(Dispatchers.IO) {
+            if (avatarFile.exists()) runCatching { BitmapFactory.decodeFile(avatarFile.absolutePath) }.getOrNull()
+            else null
+        }
+    }
+
+    // Zero-permission Android Photo Picker for profile photo uploads
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val raw = BitmapFactory.decodeStream(input) ?: return@runCatching null
+                            val maxDim = 512
+                            val ratio = minOf(maxDim.toFloat() / raw.width, maxDim.toFloat() / raw.height, 1f)
+                            val scaled = Bitmap.createScaledBitmap(
+                                raw,
+                                (raw.width * ratio).toInt().coerceAtLeast(1),
+                                (raw.height * ratio).toInt().coerceAtLeast(1),
+                                true
+                            )
+                            FileOutputStream(avatarFile).use { out ->
+                                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                            }
+                            scaled
+                        }
+                    }.getOrNull()
+                }
+                if (saved != null) {
+                    localAvatarBitmap = saved
+                    storageMessage = "Saved locally in private app storage. Enable Firebase Storage (storage.rules) for cross-device cloud upload."
+                } else {
+                    storageMessage = "Could not process selected photo."
+                }
+            }
+        }
+    }
+
+    // Portable JSON Backup via Storage Access Framework
+    val backupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val json = onBuildBackupJson()
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        }
+                        true
+                    }.getOrDefault(false)
+                }
+                backupMessage = if (ok) {
+                    "Account backup exported successfully."
+                } else {
+                    "Unable to write backup file."
+                }
+            }
+        }
+    }
+
+    var editName by remember(profile?.displayName) { mutableStateOf(profile?.displayName.orEmpty()) }
+    var editBio by remember(profile?.bio) { mutableStateOf(profile?.bio.orEmpty()) }
+    var editRegion by remember(profile?.homeRegion) { mutableStateOf(profile?.homeRegion.orEmpty()) }
+    var prefNews by remember(profile?.prefNewsAlerts) { mutableStateOf(profile?.prefNewsAlerts ?: true) }
+    var prefSports by remember(profile?.prefSportsAlerts) { mutableStateOf(profile?.prefSportsAlerts ?: true) }
+    var prefTv by remember(profile?.prefTvAlerts) { mutableStateOf(profile?.prefTvAlerts ?: true) }
+    var prefRadio by remember(profile?.prefRadioAlerts) { mutableStateOf(profile?.prefRadioAlerts ?: true) }
+    var prefMember by remember(profile?.prefMembershipAlerts) { mutableStateOf(profile?.prefMembershipAlerts ?: true) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -88,12 +213,12 @@ fun AccountScreen(
         item {
             EditorialSectionHeader(
                 eyebrow = "Member Profile",
-                title = "Account & Membership",
-                subtitle = "Manage your profile, 1-month trial, saved items, and payment enquiries."
+                title = "Account & Settings",
+                subtitle = "Manage your profile, avatar, followed sports, backups, and membership."
             )
         }
 
-        // Profile Summary Card
+        // Profile Summary + Local Avatar Picker
         item {
             when (profileState) {
                 is UiState.Loading -> LoadingStateCard("Loading profile...")
@@ -116,40 +241,83 @@ fun AccountScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            BrandEmblem(size = 56.dp)
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(contentAlignment = Alignment.BottomEnd) {
+                                    val bmp = localAvatarBitmap
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "Profile photo",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(CircleShape)
+                                        )
+                                    } else {
+                                        BrandEmblem(size = 64.dp)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = profile?.displayName ?: "Viki Member",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (!profile?.email.isNullOrBlank()) {
+                                        Text(
+                                            text = profile?.email.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (!profile?.homeRegion.isNullOrBlank()) {
+                                        Text(
+                                            text = profile?.homeRegion.orEmpty(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = status.label.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("pick_profile_photo_button")
+                            ) {
+                                Icon(Icons.Filled.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Upload Profile Photo (Photo Picker)")
+                            }
+                            storageMessage?.let {
                                 Text(
-                                    text = profile?.displayName ?: "Viki Member",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = it,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
-                                if (!profile?.email.isNullOrBlank()) {
-                                    Text(
-                                        text = profile?.email.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
-                                ) {
-                                    Text(
-                                        text = status.label.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
                             }
                         }
                     }
@@ -161,15 +329,79 @@ fun AccountScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MemberStatCard(count = bookmarks.size.toString(), label = "Saved Items", modifier = Modifier.weight(1f))
-                MemberStatCard(count = enquiries.size.toString(), label = "Enquiries", modifier = Modifier.weight(1f))
-                MemberStatCard(count = unreadCount.toString(), label = "Unread Alerts", modifier = Modifier.weight(1f))
+                MemberStatCard(bookmarks.size.toString(), "Saved", Modifier.weight(1f))
+                MemberStatCard(follows.size.toString(), "Follows", Modifier.weight(1f))
+                MemberStatCard(enquiries.size.toString(), "Enquiries", Modifier.weight(1f))
+                MemberStatCard(unreadCount.toString(), "Alerts", Modifier.weight(1f))
             }
         }
 
-        // Member Perks Card
+        // Profile Settings Editor (synced to Firestore)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Profile & Alert Settings", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Display Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("profile_name_input")
+                    )
+                    OutlinedTextField(
+                        value = editRegion,
+                        onValueChange = { editRegion = it },
+                        label = { Text("City / Region (optional)") },
+                        placeholder = { Text("e.g., Umuahia, Abia State") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editBio,
+                        onValueChange = { editBio = it },
+                        label = { Text("Short Bio or Desk Interest (optional)") },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AlertToggleRow("Newsroom & Editorial Alerts", prefNews) { prefNews = it }
+                    AlertToggleRow("Sports & Followed Teams Alerts", prefSports) { prefSports = it }
+                    AlertToggleRow("Viki’s TV Live Alerts", prefTv) { prefTv = it }
+                    AlertToggleRow("Radio & Music Lounge Alerts", prefRadio) { prefRadio = it }
+                    AlertToggleRow("Membership & Trial Reminders", prefMember) { prefMember = it }
+                    Button(
+                        onClick = {
+                            onSaveProfileSettings(
+                                editName,
+                                editBio,
+                                editRegion,
+                                prefTv,
+                                prefNews,
+                                prefRadio,
+                                prefMember,
+                                prefSports
+                            )
+                        },
+                        enabled = !isActionLoading && editName.trim().isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("save_profile_settings_button")
+                    ) {
+                        Text("Save Profile Settings")
+                    }
+                }
+            }
+        }
+
+        // Security, Recovery & Portable JSON Backup
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -177,30 +409,36 @@ fun AccountScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Backups & Account Recovery", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Included With Membership",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "Export a JSON backup of your profile, saved stories, followed teams, and enquiries directly to your device or cloud drive.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    BrandCatalog.memberPerks.forEach { perk ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = StatusLiveGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = perk,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    OutlinedButton(
+                        onClick = {
+                            backupLauncher.launch("vikis-media-backup.json")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("export_backup_button")
+                    ) {
+                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Export My Data Backup (JSON)")
+                    }
+                    backupMessage?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = StatusLiveGreen)
+                    }
+                    OutlinedButton(
+                        onClick = { openExternalUrl(context, "https://accounts.google.com/signin/recovery") },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Filled.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Google Account / Password Recovery")
                     }
                 }
             }
@@ -295,16 +533,47 @@ fun AccountScreen(
                                 .height(48.dp)
                                 .testTag("account_subscribe_whatsapp_button")
                         ) {
-                            Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Subscribe — WhatsApp Enquiry")
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "WhatsApp: +234 901 713 4610 (Prefilled message)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Ivory.copy(alpha = 0.72f)
-                        )
+                    }
+                }
+            }
+        }
+
+        // Followed Sports Teams & Leagues
+        if (follows.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Followed Teams & Leagues (${follows.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            items(follows, key = { "acct_flw_${it.id}" }) { f ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${f.sport} • ${f.targetType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                            Text(f.name, style = MaterialTheme.typography.titleSmall)
+                            if (f.subtitle.isNotBlank()) {
+                                Text(f.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        IconButton(onClick = { onUnfollow(f) }) {
+                            Icon(Icons.Filled.Favorite, contentDescription = "Unfollow", tint = SportsLiveRed)
+                        }
                     }
                 }
             }
@@ -321,7 +590,7 @@ fun AccountScreen(
         if (bookmarks.isEmpty()) {
             item {
                 Text(
-                    text = "No saved channels, movies, or stories yet.",
+                    text = "No saved stories, channels, or products yet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -341,25 +610,12 @@ fun AccountScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = bm.mediaType,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(text = bm.title, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = bm.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text(bm.mediaType, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                            Text(bm.title, style = MaterialTheme.typography.titleSmall)
+                            Text(bm.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { onRemoveBookmark(bm.id) }) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
-                                contentDescription = "Remove saved item",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Remove saved item", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -390,23 +646,19 @@ fun AccountScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(text = enq.title, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            text = enq.details,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text(enq.title, style = MaterialTheme.typography.titleSmall)
+                        Text(enq.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
 
-        // Configuration & Readiness Transparency Checklist
+        // Setup & Integration Status
         item {
             EditorialSectionHeader(
                 eyebrow = "Transparency",
                 title = "Setup & Integration Status",
-                subtitle = "Exact features active now vs. items requiring external credentials or providers."
+                subtitle = "Active features vs. optional provider keys or console setup."
             )
         }
         items(BrandCatalog.setupChecklist, key = { it.title }) { item ->
@@ -416,27 +668,17 @@ fun AccountScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
                     Icon(
                         imageVector = if (item.isConfigured) Icons.Filled.CheckCircle else Icons.Filled.HourglassTop,
                         contentDescription = null,
                         tint = if (item.isConfigured) StatusLiveGreen else StatusAmber,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(20.dp)
+                        modifier = Modifier.padding(top = 2.dp).size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Text(item.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             Text(
                                 text = item.statusLabel.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
@@ -445,11 +687,7 @@ fun AccountScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = item.detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text(item.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -465,17 +703,28 @@ fun AccountScreen(
                     .height(48.dp)
                     .testTag("sign_out_button")
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Sign Out", color = MaterialTheme.colorScheme.error)
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun AlertToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -492,20 +741,11 @@ private fun MemberStatCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = count,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(count, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }

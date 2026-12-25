@@ -22,14 +22,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Newspaper
-import androidx.compose.material.icons.filled.Podcasts
-import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.SportsBasketball
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +80,7 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    var authMode by remember { mutableIntStateOf(0) } // 0=Sign In, 1=Register, 2=Recover
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -128,11 +134,11 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.height(52.dp))
-            BrandEmblem(size = 84.dp)
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(40.dp))
+            BrandEmblem(size = 82.dp)
+            Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "INDEPENDENT MEDIA APP",
+                text = "NEWS & SPORTS PLATFORM",
                 style = MaterialTheme.typography.labelMedium,
                 color = WarmGold,
                 letterSpacing = MaterialTheme.typography.labelMedium.letterSpacing
@@ -144,137 +150,199 @@ fun AuthScreen(
                 color = IvoryBright,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = BrandCatalog.SLOGAN,
                 style = MaterialTheme.typography.headlineSmall,
                 color = WarmGold,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Your mobile home for Viki’s TV, Music Lounge, Abia State Newsroom, Radio, Movies, Marketplace & Member Alerts.",
+                text = "300-slot image-led newsroom, editorials, live Football & NBA scoreboards, TV, Music Lounge, Radio & Marketplace.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = Ivory.copy(alpha = 0.88f),
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(20.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                AuthHighlightPill(
-                    icon = Icons.Filled.Tv,
-                    label = "TV & Radio",
-                    modifier = Modifier.weight(1f)
-                )
-                AuthHighlightPill(
-                    icon = Icons.Filled.Newspaper,
-                    label = "Abia News",
-                    modifier = Modifier.weight(1f)
-                )
-                AuthHighlightPill(
-                    icon = Icons.Filled.Podcasts,
-                    label = "Music Lounge",
-                    modifier = Modifier.weight(1f)
-                )
+                AuthHighlightPill(Icons.Filled.Newspaper, "300 News Slots", Modifier.weight(1f))
+                AuthHighlightPill(Icons.Filled.SportsSoccer, "Live Football", Modifier.weight(1f))
+                AuthHighlightPill(Icons.Filled.SportsBasketball, "NBA & Tables", Modifier.weight(1f))
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
-                color = ForestGreen.copy(alpha = 0.92f),
+                color = ForestGreen.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.45f))
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "1-Month Free Trial • Then ₦2,000 / month",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = WarmGold,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Sign in securely with Google to sync your profile, bookmarks, enquiries, and notification preferences across devices.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Ivory.copy(alpha = 0.82f),
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (errorMessage != null) {
-                        Surface(
-                            color = Color(0xFF5A1E1E),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp)
-                        ) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFFAD2CE),
-                                modifier = Modifier.padding(12.dp),
-                                textAlign = TextAlign.Center
+                    // Sign In / Register / Recover Mode Selector
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        listOf("Sign In", "Register", "Recover").forEachIndexed { idx, label ->
+                            FilterChip(
+                                selected = authMode == idx,
+                                onClick = {
+                                    authMode = idx
+                                    errorMessage = null
+                                },
+                                label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ForestGreenDeep.copy(alpha = 0.6f),
+                                    labelColor = Ivory.copy(alpha = 0.85f),
+                                    selectedContainerColor = WarmGold,
+                                    selectedLabelColor = ForestGreenDeep
+                                ),
+                                modifier = Modifier.testTag("auth_mode_$idx")
                             )
                         }
                     }
 
-                    Button(
-                        onClick = {
-                            errorMessage = null
-                            isLoading = true
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = credentialManager,
-                                onAuthSuccess = {
-                                    isLoading = false
-                                    onAuthSuccess()
-                                },
-                                onAuthError = { msg ->
-                                    isLoading = false
-                                    errorMessage = msg
-                                },
-                                scope = scope,
-                                onAuthCancelled = {
-                                    isLoading = false
-                                }
-                            )
-                        },
-                        enabled = !isLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = WarmGold,
-                            contentColor = ForestGreenDeep
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("google_sign_in_button")
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.5.dp,
-                                color = ForestGreenDeep
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.AccountCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    if (authMode == 2) {
+                        Icon(
+                            imageVector = Icons.Filled.LockReset,
+                            contentDescription = null,
+                            tint = WarmGold,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Account & Password Recovery",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = IvoryBright,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "This app authenticates via Google Sign-In so no separate password is stored here. Use Google Account Recovery to reset your password or recover access. Standalone email/password accounts can be enabled anytime in the Firebase Console.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Ivory.copy(alpha = 0.84f),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = { openExternalUrl(context, "https://accounts.google.com/signin/recovery") },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WarmGold,
+                                contentColor = ForestGreenDeep
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("open_google_recovery_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Sign in with Google",
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                            Text("Open Google Account Recovery")
+                        }
+                    } else {
+                        Text(
+                            text = if (authMode == 1) {
+                                "Create your free account instantly"
+                            } else {
+                                "1-Month Free Trial • Then ₦2,000 / month"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = WarmGold,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (authMode == 1) {
+                                "Tap Continue with Google below to register your Viki’s Media House profile, sync bookmarks, and follow football & NBA teams securely."
+                            } else {
+                                "Sign in securely with Google to sync your profile, followed teams, saved stories, enquiries, and backup settings across devices."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Ivory.copy(alpha = 0.84f),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        if (errorMessage != null) {
+                            Surface(
+                                color = Color(0xFF5A1E1E),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                            ) {
+                                Text(
+                                    text = errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFFAD2CE),
+                                    modifier = Modifier.padding(12.dp),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                errorMessage = null
+                                isLoading = true
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = {
+                                        isLoading = false
+                                    }
+                                )
+                            },
+                            enabled = !isLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WarmGold,
+                                contentColor = ForestGreenDeep
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("google_sign_in_button")
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = ForestGreenDeep
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (authMode == 1) "Register with Google" else "Sign in with Google",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                         }
                     }
 
@@ -282,7 +350,7 @@ fun AuthScreen(
                     OutlinedButton(
                         onClick = {
                             val url = BrandCatalog.buildWhatsAppUrl(
-                                "Hello Viki's Media House, I have an enquiry about membership or services."
+                                "Hello Viki's Media House, I have an enquiry about membership or account support."
                             )
                             openExternalUrl(context, url)
                         },
@@ -294,21 +362,18 @@ fun AuthScreen(
                             .height(48.dp)
                             .testTag("auth_whatsapp_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Chat,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("WhatsApp Enquiry • +234 901 713 4610")
+                        Text("WhatsApp Support • +234 901 713 4610")
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "Separate from vikis-media-house-2cf.pages.dev",
+                text = "Standalone mobile app — separate from vikis-media-house-2cf.pages.dev",
                 style = MaterialTheme.typography.labelSmall,
-                color = Ivory.copy(alpha = 0.55f)
+                color = Ivory.copy(alpha = 0.55f),
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -330,12 +395,7 @@ private fun AuthHighlightPill(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = WarmGold,
-                modifier = Modifier.size(18.dp)
-            )
+            Icon(icon, contentDescription = null, tint = WarmGold, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = label,

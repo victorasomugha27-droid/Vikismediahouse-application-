@@ -48,10 +48,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -73,16 +74,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.ClubProfileState
 import com.example.data.CompetitionInfo
 import com.example.data.FollowTargetType
+import com.example.data.LeagueLeadersState
 import com.example.data.LeagueStandingRow
 import com.example.data.LeagueTableState
 import com.example.data.LiveNewsRepository
+import com.example.data.MatchDetailSummary
 import com.example.data.MatchStatus
 import com.example.data.SportKind
 import com.example.data.SportyMatchItem
 import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
+import com.example.data.TransferNewsState
 import com.example.data.UserFollow
 import com.example.data.VideoSource
 import com.example.ui.components.EmptyStateCard
@@ -114,9 +119,19 @@ private enum class SportsStatusFilter(val label: String) {
 fun SportyTvScreen(
     scheduleState: SportyScheduleState,
     tableState: LeagueTableState?,
+    leadersState: LeagueLeadersState?,
+    matchSummaryState: MatchDetailSummary?,
+    clubProfileState: ClubProfileState?,
+    transferNewsState: TransferNewsState,
     follows: List<UserFollow>,
     onRefresh: () -> Unit,
+    onRefreshTransfers: () -> Unit,
     onLoadTable: (CompetitionInfo) -> Unit,
+    onLoadLeaders: (CompetitionInfo) -> Unit,
+    onLoadMatchSummary: (SportyMatchItem) -> Unit,
+    onDismissMatchSummary: () -> Unit,
+    onOpenClubProfile: (CompetitionInfo, String, String, String?) -> Unit,
+    onDismissClubProfile: () -> Unit,
     onToggleFollow: (
         targetId: String,
         targetType: FollowTargetType,
@@ -128,11 +143,15 @@ fun SportyTvScreen(
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=Matches, 1=Competitions, 2=Tables, 3=Following
+    // 0=Matches, 1=Transfers, 2=Tables, 3=Leaders, 4=Competitions, 5=Following
+    var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSportFilter by remember { mutableStateOf<SportKind?>(null) }
     var selectedStatusFilter by remember { mutableStateOf(SportsStatusFilter.ALL) }
     var selectedLeagueCode by remember { mutableStateOf<String?>(null) }
     var selectedTableComp by remember {
+        mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" })
+    }
+    var selectedLeadersComp by remember {
         mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" })
     }
     var detailMatch by remember { mutableStateOf<SportyMatchItem?>(null) }
@@ -141,6 +160,11 @@ fun SportyTvScreen(
     LaunchedEffect(selectedTab, selectedTableComp.code) {
         if (selectedTab == 2) {
             onLoadTable(selectedTableComp)
+        }
+    }
+    LaunchedEffect(selectedTab, selectedLeadersComp.code) {
+        if (selectedTab == 3) {
+            onLoadLeaders(selectedLeadersComp)
         }
     }
 
@@ -236,7 +260,9 @@ fun SportyTvScreen(
                 IconButton(
                     onClick = {
                         onRefresh()
+                        if (selectedTab == 1) onRefreshTransfers()
                         if (selectedTab == 2) onLoadTable(selectedTableComp)
+                        if (selectedTab == 3) onLoadLeaders(selectedLeadersComp)
                     },
                     modifier = Modifier.testTag("sports_refresh_button")
                 ) {
@@ -249,14 +275,15 @@ fun SportyTvScreen(
             }
         }
 
-        val tabs = listOf("Matches", "Competitions", "Tables", "Following (${follows.size})")
-        SecondaryTabRow(
+        val tabs = listOf("Matches", "Transfers", "Tables", "Stats", "Leagues", "Following (${follows.size})")
+        ScrollableTabRow(
             selectedTabIndex = selectedTab,
+            edgePadding = 8.dp,
             containerColor = SportsArenaNavy,
             contentColor = WarmGold,
-            indicator = {
+            indicator = { tabPositions ->
                 TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(selectedTab),
+                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
                     color = WarmGold
                 )
             }
@@ -283,7 +310,9 @@ fun SportyTvScreen(
             isRefreshing = isRefreshing,
             onRefresh = {
                 onRefresh()
+                if (selectedTab == 1) onRefreshTransfers()
                 if (selectedTab == 2) onLoadTable(selectedTableComp)
+                if (selectedTab == 3) onLoadLeaders(selectedLeadersComp)
             },
             modifier = Modifier.weight(1f)
         ) {
@@ -300,10 +329,45 @@ fun SportyTvScreen(
                     onSelectSport = { selectedSportFilter = it },
                     onSelectStatus = { selectedStatusFilter = it },
                     onSelectLeague = { selectedLeagueCode = it },
-                    onOpenMatch = { detailMatch = it }
+                    onOpenMatch = {
+                        detailMatch = it
+                        onLoadMatchSummary(it)
+                    }
                 )
 
-                1 -> CompetitionsTabContent(
+                1 -> TransfersTabContent(state = transferNewsState)
+
+                2 -> TablesTabContent(
+                    selectedComp = selectedTableComp,
+                    tableState = tableState,
+                    followedIds = followedIds,
+                    onSelectComp = { selectedTableComp = it },
+                    onOpenClub = { row ->
+                        onOpenClubProfile(selectedTableComp, row.teamId, row.teamName, row.logoUrl)
+                    },
+                    onToggleFollowTeam = { row, followed ->
+                        onToggleFollow(
+                            row.teamId,
+                            FollowTargetType.TEAM,
+                            selectedTableComp.sport,
+                            row.teamName,
+                            selectedTableComp.shortName,
+                            row.logoUrl,
+                            followed
+                        )
+                    }
+                )
+
+                3 -> LeadersTabContent(
+                    selectedComp = selectedLeadersComp,
+                    leadersState = leadersState,
+                    onSelectComp = { selectedLeadersComp = it },
+                    onOpenClub = { teamId, teamName ->
+                        onOpenClubProfile(selectedLeadersComp, teamId, teamName, null)
+                    }
+                )
+
+                4 -> CompetitionsTabContent(
                     followedIds = followedIds,
                     onToggleFollowLeague = { comp, followed ->
                         onToggleFollow(
@@ -327,25 +391,7 @@ fun SportyTvScreen(
                     }
                 )
 
-                2 -> TablesTabContent(
-                    selectedComp = selectedTableComp,
-                    tableState = tableState,
-                    followedIds = followedIds,
-                    onSelectComp = { selectedTableComp = it },
-                    onToggleFollowTeam = { row, followed ->
-                        onToggleFollow(
-                            row.teamId,
-                            FollowTargetType.TEAM,
-                            selectedTableComp.sport,
-                            row.teamName,
-                            selectedTableComp.shortName,
-                            row.logoUrl,
-                            followed
-                        )
-                    }
-                )
-
-                3 -> FollowingTabContent(
+                5 -> FollowingTabContent(
                     follows = follows,
                     allMatches = allMatches,
                     onUnfollow = { f ->
@@ -359,22 +405,57 @@ fun SportyTvScreen(
                             true
                         )
                     },
-                    onBrowseCompetitions = { selectedTab = 1 },
-                    onOpenMatch = { detailMatch = it }
+                    onBrowseCompetitions = { selectedTab = 4 },
+                    onOpenMatch = {
+                        detailMatch = it
+                        onLoadMatchSummary(it)
+                    }
                 )
             }
         }
     }
 
     detailMatch?.let { match ->
-        MatchDetailSheet(
+        val comp = SportyTvRepository.COMPETITIONS.firstOrNull { it.code == match.leagueCode }
+            ?: SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" }
+        RichMatchDetailSheet(
             match = match,
+            summary = matchSummaryState?.takeIf { it.matchId == match.id },
             isHomeFollowed = followedIds.contains(match.homeTeamId),
             isAwayFollowed = followedIds.contains(match.awayTeamId),
             isLeagueFollowed = followedIds.contains(match.leagueCode),
             onToggleFollow = onToggleFollow,
+            onOpenClubProfile = { teamId, teamName, logoUrl ->
+                onOpenClubProfile(comp, teamId, teamName, logoUrl)
+            },
             onWatchFullscreen = { src -> fullscreenVideo = src },
-            onDismiss = { detailMatch = null }
+            onDismiss = {
+                detailMatch = null
+                onDismissMatchSummary()
+            }
+        )
+    }
+
+    clubProfileState?.let { club ->
+        val comp = SportyTvRepository.COMPETITIONS.firstOrNull { it.code == club.leagueCode }
+            ?: SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" }
+        val isFollowed = followedIds.contains(club.teamId)
+        ClubProfileSheet(
+            state = club,
+            isFollowed = isFollowed,
+            sport = comp.sport,
+            onToggleFollow = {
+                onToggleFollow(
+                    club.teamId,
+                    FollowTargetType.TEAM,
+                    comp.sport,
+                    club.teamName,
+                    comp.shortName,
+                    club.logoUrl,
+                    isFollowed
+                )
+            },
+            onDismiss = onDismissClubProfile
         )
     }
 
@@ -945,6 +1026,7 @@ private fun TablesTabContent(
     tableState: LeagueTableState?,
     followedIds: Set<String>,
     onSelectComp: (CompetitionInfo) -> Unit,
+    onOpenClub: (LeagueStandingRow) -> Unit,
     onToggleFollowTeam: (LeagueStandingRow, Boolean) -> Unit
 ) {
     val activeState = tableState?.takeIf { it.leagueCode == selectedComp.code }
@@ -999,6 +1081,16 @@ private fun TablesTabContent(
             }
         } else {
             val grouped = activeState.rows.groupBy { it.groupLabel }
+            val firstGroupRows = grouped.values.firstOrNull().orEmpty()
+            if (firstGroupRows.isNotEmpty()) {
+                item(key = "chart_${selectedComp.code}") {
+                    LeaguePointsBarChart(
+                        rows = firstGroupRows,
+                        sport = selectedComp.sport,
+                        onSelectClub = onOpenClub
+                    )
+                }
+            }
             grouped.forEach { (groupName, rows) ->
                 item(key = "grp_$groupName") {
                     Card(
@@ -1023,7 +1115,7 @@ private fun TablesTabContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("#", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
-                                Text("Team", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("Team (tap for squad)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 if (selectedComp.sport == SportKind.BASKETBALL) {
                                     Text("W", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
                                     Text("L", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
@@ -1043,6 +1135,7 @@ private fun TablesTabContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clickable { onOpenClub(row) }
                                         .padding(horizontal = 4.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {

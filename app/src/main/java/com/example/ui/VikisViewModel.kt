@@ -3,11 +3,15 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ClubProfileState
 import com.example.data.CompetitionInfo
 import com.example.data.EnquiryCategory
 import com.example.data.FollowTargetType
+import com.example.data.FootballMatchCenterRepository
+import com.example.data.LeagueLeadersState
 import com.example.data.LeagueTableState
 import com.example.data.LiveNewsRepository
+import com.example.data.MatchDetailSummary
 import com.example.data.MatchStatus
 import com.example.data.MediaBookmark
 import com.example.data.MediaType
@@ -17,8 +21,10 @@ import com.example.data.PartnerMarketplaceRepository
 import com.example.data.PartnerMarketplaceState
 import com.example.data.ServiceEnquiry
 import com.example.data.SportKind
+import com.example.data.SportyMatchItem
 import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
+import com.example.data.TransferNewsState
 import com.example.data.UiState
 import com.example.data.UserFollow
 import com.example.data.UserNotification
@@ -42,6 +48,7 @@ class VikisViewModel(
     private val newsroomClient: NewsroomClient,
     private val liveNewsRepository: LiveNewsRepository,
     private val sportyTvRepository: SportyTvRepository,
+    private val matchCenterRepository: FootballMatchCenterRepository,
     private val partnerMarketplaceRepository: PartnerMarketplaceRepository,
     val currentUserId: String,
     initialDisplayName: String,
@@ -96,6 +103,18 @@ class VikisViewModel(
 
     private val _tableState = MutableStateFlow<LeagueTableState?>(null)
     val tableState: StateFlow<LeagueTableState?> = _tableState.asStateFlow()
+
+    private val _matchSummaryState = MutableStateFlow<MatchDetailSummary?>(null)
+    val matchSummaryState: StateFlow<MatchDetailSummary?> = _matchSummaryState.asStateFlow()
+
+    private val _leadersState = MutableStateFlow<LeagueLeadersState?>(null)
+    val leadersState: StateFlow<LeagueLeadersState?> = _leadersState.asStateFlow()
+
+    private val _clubProfileState = MutableStateFlow<ClubProfileState?>(null)
+    val clubProfileState: StateFlow<ClubProfileState?> = _clubProfileState.asStateFlow()
+
+    private val _transferNewsState = MutableStateFlow<TransferNewsState>(TransferNewsState.Loading)
+    val transferNewsState: StateFlow<TransferNewsState> = _transferNewsState.asStateFlow()
 
     private val _newsroomState = MutableStateFlow<NewsroomFeedState>(NewsroomFeedState.Loading)
     val newsroomState: StateFlow<NewsroomFeedState> = _newsroomState.asStateFlow()
@@ -169,6 +188,18 @@ class VikisViewModel(
                 )
             }
             refreshPartnerMarketplace(silent = true)
+        }
+        // Load cached transfer news immediately, then sync global football transfer desk
+        viewModelScope.launch {
+            val cachedTransfers = matchCenterRepository.loadCachedTransfers()
+            if (cachedTransfers.isNotEmpty()) {
+                _transferNewsState.value = TransferNewsState.Loaded(
+                    items = cachedTransfers,
+                    lastUpdatedMs = System.currentTimeMillis(),
+                    isRefreshing = true
+                )
+            }
+            refreshTransferNews()
         }
     }
 
@@ -355,6 +386,78 @@ class VikisViewModel(
                 isLoading = true
             )
             _tableState.value = sportyTvRepository.fetchStandings(comp)
+        }
+    }
+
+    fun loadMatchSummary(match: SportyMatchItem) {
+        viewModelScope.launch {
+            _matchSummaryState.value = MatchDetailSummary(
+                matchId = match.id,
+                leagueCode = match.leagueCode,
+                isLoading = true
+            )
+            _matchSummaryState.value = matchCenterRepository.fetchMatchSummary(match)
+        }
+    }
+
+    fun clearMatchSummary() {
+        _matchSummaryState.value = null
+    }
+
+    fun loadLeagueLeaders(comp: CompetitionInfo) {
+        viewModelScope.launch {
+            _leadersState.value = LeagueLeadersState(
+                leagueCode = comp.code,
+                leagueName = comp.name,
+                sport = comp.sport,
+                isLoading = true
+            )
+            _leadersState.value = matchCenterRepository.fetchLeagueLeaders(comp)
+        }
+    }
+
+    fun loadClubProfile(
+        comp: CompetitionInfo,
+        teamId: String,
+        teamName: String,
+        logoUrl: String? = null
+    ) {
+        viewModelScope.launch {
+            _clubProfileState.value = ClubProfileState(
+                leagueCode = comp.code,
+                teamId = teamId,
+                teamName = teamName,
+                logoUrl = logoUrl,
+                isLoading = true
+            )
+            _clubProfileState.value = matchCenterRepository.fetchClubProfile(comp, teamId, teamName, logoUrl)
+        }
+    }
+
+    fun clearClubProfile() {
+        _clubProfileState.value = null
+    }
+
+    fun refreshTransferNews() {
+        viewModelScope.launch {
+            val existing = (_transferNewsState.value as? TransferNewsState.Loaded)?.items.orEmpty()
+            try {
+                val synced = matchCenterRepository.syncTransferNews()
+                if (synced.isNotEmpty()) {
+                    _transferNewsState.value = TransferNewsState.Loaded(
+                        items = synced,
+                        lastUpdatedMs = System.currentTimeMillis(),
+                        isRefreshing = false
+                    )
+                } else {
+                    _transferNewsState.value = TransferNewsState.Loaded(emptyList(), 0L, false)
+                }
+            } catch (e: Exception) {
+                _transferNewsState.value = TransferNewsState.Error(
+                    message = e.localizedMessage ?: "Could not refresh transfers.",
+                    cachedItems = existing
+                )
+            }
         }
     }
 

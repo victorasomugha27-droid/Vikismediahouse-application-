@@ -49,55 +49,62 @@ class LiveNewsRepository(
     private val cacheFile = File(context.applicationContext.filesDir, CACHE_FILENAME)
 
     private val rssSources = listOf(
-        // Current Affairs (Abia State, Nigeria, Africa, World)
+        // Abia State & Current Affairs (Nigeria, Africa, World)
         RssSource(
             name = "Google News Abia",
-            url = "https://news.google.com/rss/search?q=Abia+State&hl=en-NG&gl=NG&ceid=NG:en",
+            url = "https://news.google.com/rss/search?q=Abia+State+Umuahia+Aba&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Abia State",
             fallbackResId = R.drawable.img_abia_newsroom,
-            maxItems = 16
+            maxItems = 35
+        ),
+        RssSource(
+            name = "Google News Aba & Abia",
+            url = "https://news.google.com/rss/search?q=Aba+Abia+news+infrastructure+government&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Abia State",
+            fallbackResId = R.drawable.img_aba_commerce,
+            maxItems = 35
         ),
         RssSource(
             name = "Channels TV",
             url = "https://www.channelstv.com/feed/",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 14
+            maxItems = 35
         ),
         RssSource(
             name = "Premium Times",
             url = "https://www.premiumtimesng.com/feed",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_news_desk,
-            maxItems = 14
+            maxItems = 35
         ),
         RssSource(
             name = "Punch News",
             url = "https://punchng.com/feed/",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 14
+            maxItems = 35
         ),
         RssSource(
             name = "Vanguard News",
             url = "https://www.vanguardngr.com/feed/",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_news_desk,
-            maxItems = 14
+            maxItems = 35
         ),
         RssSource(
             name = "BBC Africa",
             url = "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_world_summit,
-            maxItems = 16
+            maxItems = 35
         ),
         RssSource(
             name = "BBC World",
             url = "https://feeds.bbci.co.uk/news/world/rss.xml",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_world_summit,
-            maxItems = 14
+            maxItems = 35
         ),
         // Business
         RssSource(
@@ -105,14 +112,21 @@ class LiveNewsRepository(
             url = "https://feeds.bbci.co.uk/news/business/rss.xml",
             category = "Business",
             fallbackResId = R.drawable.img_aba_commerce,
-            maxItems = 22
+            maxItems = 38
         ),
         RssSource(
             name = "Google News Nigeria Business",
-            url = "https://news.google.com/rss/search?q=Nigeria+business+economy+finance&hl=en-NG&gl=NG&ceid=NG:en",
+            url = "https://news.google.com/rss/search?q=Nigeria+business+economy+finance+trade&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Business",
             fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 18
+            maxItems = 35
+        ),
+        RssSource(
+            name = "Google News Global Markets",
+            url = "https://news.google.com/rss/search?q=global+markets+economy+energy+banking&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Business",
+            fallbackResId = R.drawable.img_world_summit,
+            maxItems = 35
         ),
         // Technology
         RssSource(
@@ -120,14 +134,21 @@ class LiveNewsRepository(
             url = "https://feeds.bbci.co.uk/news/technology/rss.xml",
             category = "Technology",
             fallbackResId = R.drawable.img_tech_office,
-            maxItems = 22
+            maxItems = 38
         ),
         RssSource(
             name = "Google News Africa Tech",
-            url = "https://news.google.com/rss/search?q=Nigeria+Africa+technology+startups+AI&hl=en-NG&gl=NG&ceid=NG:en",
+            url = "https://news.google.com/rss/search?q=Nigeria+Africa+technology+startups+AI+fintech&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Technology",
             fallbackResId = R.drawable.img_tech_office,
-            maxItems = 18
+            maxItems = 35
+        ),
+        RssSource(
+            name = "The Verge Tech",
+            url = "https://www.theverge.com/rss/index.xml",
+            category = "Technology",
+            fallbackResId = R.drawable.img_tech_office,
+            maxItems = 35
         ),
         // Entertainment
         RssSource(
@@ -135,14 +156,21 @@ class LiveNewsRepository(
             url = "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
             category = "Entertainment",
             fallbackResId = R.drawable.img_cinema_reel,
-            maxItems = 20
+            maxItems = 38
         ),
         RssSource(
             name = "Google News Entertainment",
-            url = "https://news.google.com/rss/search?q=Nigeria+entertainment+Afrobeats+Nollywood&hl=en-NG&gl=NG&ceid=NG:en",
+            url = "https://news.google.com/rss/search?q=Nigeria+entertainment+Afrobeats+Nollywood+music&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Entertainment",
             fallbackResId = R.drawable.img_afrobeats_stage,
-            maxItems = 18
+            maxItems = 35
+        ),
+        RssSource(
+            name = "Google News Film & Music",
+            url = "https://news.google.com/rss/search?q=cinema+film+release+music+festival+concert&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Entertainment",
+            fallbackResId = R.drawable.img_concert_crowd,
+            maxItems = 35
         ),
         // Lifestyle
         RssSource(
@@ -150,36 +178,50 @@ class LiveNewsRepository(
             url = "https://feeds.bbci.co.uk/news/health/rss.xml",
             category = "Lifestyle",
             fallbackResId = R.drawable.img_clinic_modern,
-            maxItems = 18
+            maxItems = 35
         ),
         RssSource(
             name = "Google News Lifestyle",
-            url = "https://news.google.com/rss/search?q=lifestyle+wellness+fashion+travel+Nigeria&hl=en-NG&gl=NG&ceid=NG:en",
+            url = "https://news.google.com/rss/search?q=lifestyle+wellness+fashion+travel+food+Nigeria&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Lifestyle",
             fallbackResId = R.drawable.img_market_textile,
-            maxItems = 18
+            maxItems = 35
         ),
-        // Sports (Football & Basketball)
+        RssSource(
+            name = "Google News Health & Education",
+            url = "https://news.google.com/rss/search?q=education+university+health+nutrition+Africa&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Lifestyle",
+            fallbackResId = R.drawable.img_school_campus,
+            maxItems = 35
+        ),
+        // Sports (Football, Basketball & Global Transfers)
         RssSource(
             name = "BBC Sport Football",
             url = "https://feeds.bbci.co.uk/sport/football/rss.xml",
             category = "Sports",
             fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 24
+            maxItems = 40
         ),
         RssSource(
             name = "BBC Sport Basketball",
             url = "https://feeds.bbci.co.uk/sport/basketball/rss.xml",
             category = "Sports",
             fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 16
+            maxItems = 35
         ),
         RssSource(
             name = "ESPN NBA News",
             url = "https://www.espn.com/espn/rss/nba/news",
             category = "Sports",
             fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 16
+            maxItems = 35
+        ),
+        RssSource(
+            name = "Sky Sports Football",
+            url = "https://www.skysports.com/rss/12040",
+            category = "Sports",
+            fallbackResId = R.drawable.img_sports_arena,
+            maxItems = 35
         )
     )
 
@@ -239,7 +281,7 @@ class LiveNewsRepository(
                         category = category,
                         sourceName = sourceName,
                         sourceUrl = sourceUrl,
-                        imageResId = fallbackDrawableForCategory(category),
+                        imageResId = smartDrawableForStory(category, title, sourceName),
                         imageUrl = obj.optString("imageUrl").takeIf { isSafeHttpUrl(it) },
                         imageIsLogo = obj.optBoolean("imageIsLogo", false),
                         imageSource = obj.optString("imageSource", sourceName),
@@ -551,7 +593,7 @@ class LiveNewsRepository(
                                     category = source.category,
                                     sourceName = displaySource,
                                     sourceUrl = cleanLink,
-                                    imageResId = source.fallbackResId,
+                                    imageResId = smartDrawableForStory(source.category, cleanTitle, displaySource),
                                     imageUrl = cleanedImg,
                                     imageSource = if (cleanedImg != null) displaySource else "Viki’s Media Archive",
                                     imageCredit = imgCreditText,
@@ -615,7 +657,7 @@ class LiveNewsRepository(
 
     companion object {
         private const val CACHE_FILENAME = "news_cache.json"
-        private const val MAX_CACHED_ARTICLES = 300
+        private const val MAX_CACHED_ARTICLES = 500
         private const val USER_AGENT = "VikisMediaHouseApp/5.0 (https://vikis-media-house-2cf.pages.dev)"
 
         fun mergeDeduplicateAndSort(
@@ -625,6 +667,7 @@ class LiveNewsRepository(
             val seenIds = HashSet<String>()
             val seenUrls = HashSet<String>()
             val seenTitles = HashSet<String>()
+            val seenImages = HashSet<String>()
             val out = ArrayList<NewsroomArticle>(primary.size + fallbackArchive.size)
 
             fun tryAdd(article: NewsroomArticle) {
@@ -637,7 +680,27 @@ class LiveNewsRepository(
                 seenIds.add(article.id)
                 if (normUrl.isNotBlank() && article.isLiveFetched) seenUrls.add(normUrl)
                 if (normTitle.length > 18) seenTitles.add(normTitle)
-                out.add(article)
+
+                val candidateImg = article.imageUrl?.takeIf { isSafeHttpUrl(it) }
+                val normImg = candidateImg?.lowercase(Locale.US)?.substringBefore("?")
+                val finalImgUrl = if (normImg != null && seenImages.add(normImg)) {
+                    candidateImg
+                } else {
+                    null
+                }
+                val smartRes = smartDrawableForStory(article.category, article.title, article.sourceName, out.size)
+                val finalCredit = if (finalImgUrl != null) {
+                    article.imageCredit.ifBlank { "Photo: ${article.sourceName.ifBlank { "Press Source" }}" }
+                } else {
+                    "Related Desk Image • Viki’s Media Archive"
+                }
+                out.add(
+                    article.copy(
+                        imageUrl = finalImgUrl,
+                        imageResId = smartRes,
+                        imageCredit = finalCredit
+                    )
+                )
             }
 
             primary.forEach(::tryAdd)
@@ -713,19 +776,66 @@ class LiveNewsRepository(
             return fmt.format(Date(epochMs))
         }
 
-        fun fallbackDrawableForCategory(category: String): Int {
-            return when (EditorialArticlesCatalog.mapToBeatCategory(category)) {
-                "Business" -> R.drawable.img_aba_commerce
-                "Technology" -> R.drawable.img_tech_office
-                "Entertainment" -> R.drawable.img_afrobeats_stage
-                "Lifestyle" -> R.drawable.img_market_textile
-                "Sports" -> R.drawable.img_sports_arena
-                else -> if (category.equals("Abia State", ignoreCase = true)) {
-                    R.drawable.img_abia_newsroom
-                } else {
-                    R.drawable.img_news_desk
+        fun smartDrawableForStory(
+            category: String,
+            title: String,
+            sourceName: String = "",
+            salt: Int = 0
+        ): Int {
+            val text = "$title $sourceName".lowercase(Locale.US)
+            return when {
+                text.containsAny("court", "judge", "tribunal", "supreme", "senate", "law", "police", "efcc", "arrest", "verdict") ->
+                    R.drawable.img_court_building
+                text.containsAny("power", "grid", "solar", "electricity", "oil", "gas", "petrol", "fuel", "refinery", "energy") ->
+                    R.drawable.img_energy_grid
+                text.containsAny("health", "hospital", "clinic", "doctor", "disease", "vaccine", "medical", "cancer", "nhs") ->
+                    R.drawable.img_clinic_modern
+                text.containsAny("school", "university", "student", "education", "exam", "jamb", "waec", "campus", "teacher") ->
+                    R.drawable.img_school_campus
+                text.containsAny("road", "bridge", "highway", "construction", "contract", "housing", "infrastructure") ->
+                    R.drawable.img_road_construction
+                text.containsAny("airport", "flight", "airline", "rail", "train", "port", "shipping", "transit", "bus") ->
+                    R.drawable.img_transit_hub
+                text.containsAny("farm", "agric", "cassava", "rice", "harvest", "food", "grain", "cocoa", "maize") ->
+                    R.drawable.img_farming_harvest
+                text.containsAny("climate", "flood", "rain", "weather", "drought", "environment", "carbon") ->
+                    R.drawable.img_climate_earth
+                text.containsAny("concert", "tour", "festival", "crowd", "ticket", "arena show") ->
+                    R.drawable.img_concert_crowd
+                text.containsAny("afrobeats", "album", "song", "grammy", "wizkid", "burna", "davido", "music", "singer") ->
+                    R.drawable.img_afrobeats_stage
+                text.containsAny("award", "red carpet", "oscar", "gala", "fashion", "premiere") ->
+                    R.drawable.img_red_carpet
+                text.containsAny("movie", "film", "nollywood", "cinema", "netflix", "series", "actor", "director") ->
+                    if (salt % 2 == 0) R.drawable.img_film_set else R.drawable.img_cinema_reel
+                text.containsAny("football", "soccer", "premier league", "arsenal", "chelsea", "madrid", "barca", "goal", "nba", "transfer", "coach", "striker", "match", "league", "super eagles", "npfl", "afcon") ->
+                    R.drawable.img_sports_arena
+                text.containsAny("abia", "umuahia", "aba", "ariaria", "otti") ->
+                    if (salt % 2 == 0) R.drawable.img_abia_newsroom else R.drawable.img_aba_commerce
+                text.containsAny("lagos", "abuja", "cbn", "naira", "bank", "inflation", "tax") ->
+                    R.drawable.img_lagos_skyline
+                text.containsAny("summit", "un ", "treaty", "g20", "diplomat", "president", "election", "trump", "europe", "china", "russia", "ukraine", "middle east") ->
+                    R.drawable.img_world_summit
+                else -> {
+                    val pool = when (EditorialArticlesCatalog.mapToBeatCategory(category)) {
+                        "Business" -> listOf(R.drawable.img_aba_commerce, R.drawable.img_lagos_skyline, R.drawable.img_market_textile, R.drawable.img_energy_grid)
+                        "Technology" -> listOf(R.drawable.img_tech_office, R.drawable.img_hero_studio, R.drawable.img_transit_hub)
+                        "Entertainment" -> listOf(R.drawable.img_afrobeats_stage, R.drawable.img_cinema_reel, R.drawable.img_concert_crowd, R.drawable.img_film_set, R.drawable.img_red_carpet)
+                        "Lifestyle" -> listOf(R.drawable.img_market_textile, R.drawable.img_clinic_modern, R.drawable.img_school_campus, R.drawable.img_farming_harvest)
+                        "Sports" -> listOf(R.drawable.img_sports_arena)
+                        else -> if (category.equals("Abia State", ignoreCase = true)) {
+                            listOf(R.drawable.img_abia_newsroom, R.drawable.img_aba_commerce, R.drawable.img_road_construction)
+                        } else {
+                            listOf(R.drawable.img_news_desk, R.drawable.img_world_summit, R.drawable.img_lagos_skyline, R.drawable.img_court_building)
+                        }
+                    }
+                    pool[kotlin.math.abs(salt) % pool.size]
                 }
             }
         }
+
+        private fun String.containsAny(vararg keywords: String): Boolean = keywords.any { this.contains(it) }
+
+        fun fallbackDrawableForCategory(category: String): Int = smartDrawableForStory(category, "", "", 0)
     }
 }

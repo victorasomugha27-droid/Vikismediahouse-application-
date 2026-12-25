@@ -24,12 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Work
@@ -52,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +74,8 @@ import com.example.data.BrandCatalog
 import com.example.data.EnquiryCategory
 import com.example.data.JobOfferItem
 import com.example.data.JobsAndRadioAdsCatalog
+import com.example.data.JobsLiveRepository
+import com.example.data.LiveRemoteJob
 import com.example.data.MediaBookmark
 import com.example.data.RadioAdPackage
 import com.example.data.RadioAdStation
@@ -98,6 +103,15 @@ fun JobOffersTab(
     var searchQuery by remember { mutableStateOf("") }
     var selectedJob by remember { mutableStateOf<JobOfferItem?>(null) }
     var applyingJob by remember { mutableStateOf<JobOfferItem?>(null) }
+    val liveJobsRepo = remember(context) { JobsLiveRepository(context) }
+    var remoteJobs by remember { mutableStateOf<List<LiveRemoteJob>>(emptyList()) }
+
+    LaunchedEffect(liveJobsRepo) {
+        val cached = liveJobsRepo.loadCached()
+        if (cached.isNotEmpty()) remoteJobs = cached
+        val fresh = liveJobsRepo.syncLiveJobs()
+        if (fresh.isNotEmpty()) remoteJobs = fresh
+    }
 
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
     val jobApplications = remember(enquiries) {
@@ -201,6 +215,122 @@ fun JobOffersTab(
                     onToggleSave = { onToggleJobBookmark(job, isSaved) },
                     onApply = { applyingJob = job }
                 )
+            }
+        }
+
+        // ZipRecruiter Direct Category Links
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Public, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "ZIPRECRUITER LIVE JOB LINKS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ForestGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = "Browse active vacancies directly on ZipRecruiter across tech, writing, media, design, sales & remote roles.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(JobsLiveRepository.zipRecruiterLinks, key = { it.id }) { zr ->
+                        Card(
+                            modifier = Modifier
+                                .width(248.dp)
+                                .clickable { openExternalUrl(context, zr.url) }
+                                .testTag("ziprecruiter_card_${zr.id}"),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(containerColor = ForestGreenDeep),
+                            border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.55f))
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "ZIPRECRUITER • ${zr.category.uppercase()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = WarmGold,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = "Open ZipRecruiter",
+                                        tint = WarmGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(zr.title, style = MaterialTheme.typography.titleSmall, color = IvoryBright, maxLines = 2)
+                                Text(zr.subtitle, style = MaterialTheme.typography.bodySmall, color = Ivory.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live Global Remote Jobs (Remotive public API)
+        if (remoteJobs.isNotEmpty()) {
+            item {
+                EditorialSectionHeader(
+                    eyebrow = "Live Feed • Remotive",
+                    title = "Global Remote Openings",
+                    subtitle = "${remoteJobs.size} verified remote listings synced live with direct apply links."
+                )
+            }
+            val filteredRemote = remoteJobs.filter { rj ->
+                val q = searchQuery.trim().lowercase()
+                q.isEmpty() || rj.title.lowercase().contains(q) || rj.company.lowercase().contains(q) || rj.category.lowercase().contains(q)
+            }.take(20)
+            items(filteredRemote, key = { it.id }) { rj ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openExternalUrl(context, rj.url) },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "${rj.sourceName.uppercase()} • ${rj.category.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(rj.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = "${rj.company} • ${rj.location} • ${rj.jobType}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(rj.salary, style = MaterialTheme.typography.labelSmall, color = ForestGreen, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(onClick = { openExternalUrl(context, rj.url) }) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Apply on ${rj.sourceName}", tint = ForestGreen)
+                        }
+                    }
+                }
             }
         }
 

@@ -113,11 +113,12 @@ class PartnerMarketplaceRepository(
                         val imgUrl = "${PartnerStore.UGOJULI.baseUrl}/$relImg"
                         if (!isHttpsUrl(imgUrl)) continue
                         val refPrice = obj.optDouble("reference", 0.0)
-                        val priceNgn = if (obj.has("price")) {
+                        val rawPriceNgn = if (obj.has("price")) {
                             obj.optLong("price", 0L)
                         } else {
                             (refPrice * 0.30).roundToLong()
                         }
+                        val priceNgn = applyPlatformMarkup(rawPriceNgn)
                         val sizesArr = obj.optJSONArray("sizes") ?: JSONArray()
                         val sizes = buildList {
                             for (j in 0 until sizesArr.length()) {
@@ -130,7 +131,7 @@ class PartnerMarketplaceRepository(
                                 id = "ugojuli_$idNum",
                                 store = PartnerStore.UGOJULI,
                                 name = name,
-                                category = obj.optString("category", "Shoes").trim().ifEmpty { "Shoes" },
+                                category = "Shoes • ${obj.optString("category", "Footwear").trim().ifEmpty { "Footwear" }}",
                                 priceNgn = priceNgn,
                                 imageUrl = imgUrl,
                                 sizes = sizes,
@@ -165,13 +166,20 @@ class PartnerMarketplaceRepository(
                         if (name.isEmpty() || relImg.isEmpty()) continue
                         val imgUrl = "${PartnerStore.JANEY_ROYAL.baseUrl}/$relImg"
                         if (!isHttpsUrl(imgUrl)) continue
+                        val rawCat = obj.optString("category", "Collection").trim().ifEmpty { "Collection" }
+                        val normalizedCat = when {
+                            rawCat.contains("phone", true) -> "Phones • $rawCat"
+                            rawCat.contains("laptop", true) -> "Laptops • $rawCat"
+                            rawCat.contains("shoe", true) -> "Shoes • $rawCat"
+                            else -> rawCat
+                        }
                         add(
                             MarketplaceProduct(
                                 id = "janey_$rawId",
                                 store = PartnerStore.JANEY_ROYAL,
                                 name = name,
-                                category = obj.optString("category", "Collection").trim().ifEmpty { "Collection" },
-                                priceNgn = obj.optLong("price", 0L),
+                                category = normalizedCat,
+                                priceNgn = applyPlatformMarkup(obj.optLong("price", 0L)),
                                 imageUrl = imgUrl,
                                 storeUrl = PartnerStore.JANEY_ROYAL.baseUrl
                             )
@@ -182,6 +190,11 @@ class PartnerMarketplaceRepository(
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    private fun applyPlatformMarkup(basePriceNgn: Long): Long {
+        if (basePriceNgn <= 0L) return 0L
+        return (basePriceNgn * PLATFORM_MARKUP_MULTIPLIER).roundToLong()
     }
 
     private fun interleaveLists(
@@ -225,8 +238,9 @@ class PartnerMarketplaceRepository(
     }
 
     companion object {
-        private const val CACHE_FILENAME = "partner_market_cache.json"
-        private const val USER_AGENT = "VikisMediaHouseApp/4.0 (https://vikis-media-house-2cf.pages.dev)"
+        private const val CACHE_FILENAME = "partner_market_cache_v2_20pct.json"
+        const val PLATFORM_MARKUP_MULTIPLIER = 1.20
+        private const val USER_AGENT = "VikisMediaHouseApp/5.0 (https://vikis-media-house-2cf.pages.dev)"
 
         fun isHttpsUrl(url: String?): Boolean {
             return !url.isNullOrBlank() && url.trim().lowercase(Locale.US).startsWith("https://")
@@ -239,7 +253,7 @@ class PartnerMarketplaceRepository(
 
         fun buildStoreWhatsAppUrl(product: MarketplaceProduct, selectedSize: Int? = null): String {
             val sizeNote = if (selectedSize != null) " (Size EU $selectedSize)" else ""
-            val msg = "Hello ${product.store.displayName}, I saw \"${product.name}\"$sizeNote listed at ${formatNaira(product.priceNgn)} on Viki's Media House Marketplace. Is it available?"
+            val msg = "Hello Viki's Media House / ${product.store.displayName}, I want to order \"${product.name}\"$sizeNote listed at ${formatNaira(product.priceNgn)} on Viki's Marketplace. Is it available?"
             return "https://wa.me/${product.store.whatsappDigits}?text=${Uri.encode(msg)}"
         }
     }

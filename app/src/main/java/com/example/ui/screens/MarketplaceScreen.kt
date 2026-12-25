@@ -218,15 +218,36 @@ private fun PartnerGoodsCatalogTab(
     val storeFiltered = remember(allProducts, selectedStore) {
         if (selectedStore == null) allProducts else allProducts.filter { it.store == selectedStore }
     }
+    val phoneCount = remember(storeFiltered) { storeFiltered.count { it.category.contains("phone", true) } }
+    val laptopCount = remember(storeFiltered) { storeFiltered.count { it.category.contains("laptop", true) } }
+    val shoeCount = remember(storeFiltered) { storeFiltered.count { it.category.contains("shoe", true) } }
+
     val categories = remember(storeFiltered) {
-        listOf("All") + storeFiltered.map { it.category }.distinct().sorted()
+        val quick = buildList {
+            add("All")
+            if (phoneCount > 0) add("Phones ($phoneCount)")
+            if (laptopCount > 0) add("Laptops ($laptopCount)")
+            if (shoeCount > 0) add("Shoes ($shoeCount)")
+        }
+        val extra = storeFiltered.map { it.category }
+            .filterNot { it.contains("phone", true) || it.contains("laptop", true) || it.contains("shoe", true) }
+            .distinct()
+            .sorted()
+        quick + extra
     }
     val activeCategory = if (categories.contains(selectedCategory)) selectedCategory else "All"
 
     val filteredProducts = remember(storeFiltered, activeCategory, searchQuery) {
         val q = searchQuery.trim().lowercase()
         storeFiltered.filter { p ->
-            (activeCategory == "All" || p.category.equals(activeCategory, ignoreCase = true)) &&
+            val catOk = when {
+                activeCategory == "All" -> true
+                activeCategory.startsWith("Phones") -> p.category.contains("phone", true)
+                activeCategory.startsWith("Laptops") -> p.category.contains("laptop", true)
+                activeCategory.startsWith("Shoes") -> p.category.contains("shoe", true)
+                else -> p.category.equals(activeCategory, ignoreCase = true)
+            }
+            catOk &&
                 (q.isEmpty() ||
                     p.name.lowercase().contains(q) ||
                     p.category.lowercase().contains(q) ||
@@ -254,12 +275,12 @@ private fun PartnerGoodsCatalogTab(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     EditorialSectionHeader(
-                        eyebrow = "Partner Stores",
+                        eyebrow = "Partner Stores • +20% Platform Rate",
                         title = "Marketplace Goods",
                         subtitle = if (lastUpdatedMs > 0L) {
-                            "${allProducts.size} live listings • Updated ${LiveNewsRepository.formatTimestampShort(lastUpdatedMs)}"
+                            "$phoneCount Phones • $laptopCount Laptops • $shoeCount Shoes (${allProducts.size} total) • Updated ${LiveNewsRepository.formatTimestampShort(lastUpdatedMs)}"
                         } else {
-                            "Shoes, phones, laptops, gadgets, bags, watches & fashion."
+                            "Phones, laptops, shoes, gadgets, bags, watches & fashion."
                         },
                         modifier = Modifier.weight(1f)
                     )

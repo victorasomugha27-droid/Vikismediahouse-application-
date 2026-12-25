@@ -82,6 +82,7 @@ import coil.ImageLoader
 import com.example.auth.signOutUser
 import com.example.data.AudioSource
 import com.example.data.BrandCatalog
+import com.example.data.FootballMatchCenterRepository
 import com.example.data.LiveNewsRepository
 import com.example.data.MediaType
 import com.example.data.NewsSyncWorker
@@ -244,6 +245,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                     newsroomClient = NewsroomClient(),
                     liveNewsRepository = LiveNewsRepository(app),
                     sportyTvRepository = SportyTvRepository(app),
+                    matchCenterRepository = FootballMatchCenterRepository(app),
                     partnerMarketplaceRepository = PartnerMarketplaceRepository(app),
                     currentUserId = user.uid,
                     initialDisplayName = user.displayName ?: "Viki Member",
@@ -260,6 +262,10 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
     val followsState by viewModel.followsState.collectAsStateWithLifecycle()
     val tableState by viewModel.tableState.collectAsStateWithLifecycle()
+    val leadersState by viewModel.leadersState.collectAsStateWithLifecycle()
+    val matchSummaryState by viewModel.matchSummaryState.collectAsStateWithLifecycle()
+    val clubProfileState by viewModel.clubProfileState.collectAsStateWithLifecycle()
+    val transferNewsState by viewModel.transferNewsState.collectAsStateWithLifecycle()
     val newsroomState by viewModel.newsroomState.collectAsStateWithLifecycle()
     val sportyScheduleState by viewModel.sportyScheduleState.collectAsStateWithLifecycle()
     val partnerMarketplaceState by viewModel.partnerMarketplaceState.collectAsStateWithLifecycle()
@@ -554,9 +560,21 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                 SportyTvScreen(
                                     scheduleState = sportyScheduleState,
                                     tableState = tableState,
+                                    leadersState = leadersState,
+                                    matchSummaryState = matchSummaryState,
+                                    clubProfileState = clubProfileState,
+                                    transferNewsState = transferNewsState,
                                     follows = follows,
                                     onRefresh = { viewModel.refreshSportySchedule() },
+                                    onRefreshTransfers = { viewModel.refreshTransferNews() },
                                     onLoadTable = { viewModel.loadLeagueTable(it) },
+                                    onLoadLeaders = { viewModel.loadLeagueLeaders(it) },
+                                    onLoadMatchSummary = { viewModel.loadMatchSummary(it) },
+                                    onDismissMatchSummary = { viewModel.clearMatchSummary() },
+                                    onOpenClubProfile = { comp, teamId, teamName, logoUrl ->
+                                        viewModel.loadClubProfile(comp, teamId, teamName, logoUrl)
+                                    },
+                                    onDismissClubProfile = { viewModel.clearClubProfile() },
                                     onToggleFollow = { id, type, sport, name, sub, logo, currentlyFollowed ->
                                         viewModel.toggleFollow(id, type, sport, name, sub, logo, currentlyFollowed)
                                     }

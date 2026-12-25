@@ -159,7 +159,7 @@ fun AuthScreen(
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "300-slot image-led newsroom, editorials, live Football & NBA scoreboards, TV, Music Lounge, Radio & Marketplace.",
+                text = "News, Football & NBA scores, TV, Music, Radio, Marketplace, Services, Jobs & FM Radio Adverts in one app.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = Ivory.copy(alpha = 0.88f),
                 textAlign = TextAlign.Center
@@ -170,9 +170,9 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                AuthHighlightPill(Icons.Filled.Newspaper, "300 News Slots", Modifier.weight(1f))
-                AuthHighlightPill(Icons.Filled.SportsSoccer, "Live Football", Modifier.weight(1f))
-                AuthHighlightPill(Icons.Filled.SportsBasketball, "NBA & Tables", Modifier.weight(1f))
+                AuthHighlightPill(Icons.Filled.Newspaper, "Live News", Modifier.weight(1f))
+                AuthHighlightPill(Icons.Filled.SportsSoccer, "Live Sports", Modifier.weight(1f))
+                AuthHighlightPill(Icons.Filled.SportsBasketball, "Market & Jobs", Modifier.weight(1f))
             }
 
             Spacer(modifier = Modifier.height(22.dp))

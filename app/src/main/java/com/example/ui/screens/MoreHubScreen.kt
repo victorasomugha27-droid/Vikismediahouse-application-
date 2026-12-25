@@ -19,12 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -60,6 +62,9 @@ fun MoreHubScreen(
     onNavigateSporty: () -> Unit,
     onNavigateMovies: () -> Unit,
     onNavigateMarketplace: () -> Unit,
+    onNavigateServices: () -> Unit,
+    onNavigateJobs: () -> Unit,
+    onNavigateRadioAds: () -> Unit,
     onNavigateNotifications: () -> Unit,
     onNavigateAccount: () -> Unit,
     onNavigateRadio: () -> Unit,
@@ -68,9 +73,37 @@ fun MoreHubScreen(
     val context = LocalContext.current
     val items = listOf(
         MoreMenuItem(
+            id = "marketplace",
+            title = "Marketplace",
+            subtitle = "Shop goods from UgoJuli Shoe Hub & Janey Royal Collections",
+            icon = Icons.Filled.Storefront,
+            onClick = onNavigateMarketplace
+        ),
+        MoreMenuItem(
+            id = "services",
+            title = "Service Place",
+            subtitle = "${BrandCatalog.marketplaceOfferings.size} filming, PR, jingles, digital & local business services",
+            icon = Icons.Filled.Campaign,
+            onClick = onNavigateServices
+        ),
+        MoreMenuItem(
+            id = "jobs",
+            title = "Job Offers",
+            subtitle = "Media, broadcast, newsroom, tech, sales & creative roles",
+            icon = Icons.Filled.Work,
+            onClick = onNavigateJobs
+        ),
+        MoreMenuItem(
+            id = "radio_ads",
+            title = "Radio Advert (Don FM 103.7 & Ikoro 93.3 FM)",
+            subtitle = "Book jingles, live mentions, Igbo notices & combo packages",
+            icon = Icons.Filled.Podcasts,
+            onClick = onNavigateRadioAds
+        ),
+        MoreMenuItem(
             id = "sporty_tv",
-            title = "Matches / Sporty TV",
-            subtitle = "Live, upcoming & finished matches in your local timezone",
+            title = "Sports Hub",
+            subtitle = "Live Football & NBA scores, fixtures, tables & highlights",
             icon = Icons.Filled.SportsSoccer,
             onClick = onNavigateSporty
         ),
@@ -80,13 +113,6 @@ fun MoreHubScreen(
             subtitle = "${BrandCatalog.moviesAndVideos.size} news briefings, documentaries & short films",
             icon = Icons.Filled.Movie,
             onClick = onNavigateMovies
-        ),
-        MoreMenuItem(
-            id = "marketplace",
-            title = "Marketplace & Services",
-            subtitle = "Goods from UgoJuli Shoe Hub & Janey Royal Collections + ${BrandCatalog.marketplaceOfferings.size} services",
-            icon = Icons.Filled.Storefront,
-            onClick = onNavigateMarketplace
         ),
         MoreMenuItem(
             id = "radio",

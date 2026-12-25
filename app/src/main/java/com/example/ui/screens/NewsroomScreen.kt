@@ -131,20 +131,20 @@ fun NewsroomScreen(
     }
     val isRefreshing = (newsroomState as? NewsroomFeedState.Loaded)?.isRefreshing == true
 
-    val allSlots = remember(rawArticles) {
-        if (rawArticles.isNotEmpty()) rawArticles else EditorialArticlesCatalog.build300StorySlots(
-            EditorialArticlesCatalog.originalEditorials
-        )
+    val allArticles = remember(rawArticles) {
+        if (rawArticles.isNotEmpty()) rawArticles.filterNot { it.isDemoSlot || it.kind == ArticleKind.DEMO_SLOT }
+        else EditorialArticlesCatalog.originalEditorials
     }
-    val realCount = remember(allSlots) { allSlots.count { !it.isDemoSlot } }
-    val editorialCount = remember(allSlots) {
-        allSlots.count { it.kind == ArticleKind.EDITORIAL || it.kind == ArticleKind.OPINION }
+    val editorialCount = remember(allArticles) {
+        allArticles.count { it.kind == ArticleKind.EDITORIAL || it.kind == ArticleKind.OPINION }
     }
-    val demoSlotCount = remember(allSlots) { allSlots.count { it.isDemoSlot } }
+    val liveCount = remember(allArticles) {
+        allArticles.count { it.kind == ArticleKind.REPORTED_NEWS }
+    }
 
-    val filteredArticles = remember(selectedTab, searchQuery, allSlots) {
+    val filteredArticles = remember(selectedTab, searchQuery, allArticles) {
         val q = searchQuery.trim().lowercase()
-        allSlots.filter { art ->
+        allArticles.filter { art ->
             val matchesTab = EditorialArticlesCatalog.matchesFilterTab(art, selectedTab)
             val matchesQuery = q.isEmpty() ||
                 art.title.lowercase().contains(q) ||
@@ -208,16 +208,15 @@ fun NewsroomScreen(
                     }
                 }
 
-                // 300-slot transparency summary strip
+                // Clean live newsroom summary strip
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        NewsMetricChip("${allSlots.size}", "Total Slots", ForestGreen, Modifier.weight(1f))
-                        NewsMetricChip("$realCount", "Live & Desk", ForestGreenDeep, Modifier.weight(1f))
+                        NewsMetricChip("${allArticles.size}", "Stories", ForestGreen, Modifier.weight(1f))
+                        NewsMetricChip("$liveCount", "Reported", ForestGreenDeep, Modifier.weight(1f))
                         NewsMetricChip("$editorialCount", "Editorials", SportsEditorialGold, Modifier.weight(1f))
-                        NewsMetricChip("$demoSlotCount", "Demo Slots", StatusAmber, Modifier.weight(1f))
                     }
                 }
 
@@ -355,7 +354,7 @@ fun NewsroomScreen(
                     }
                     item {
                         Text(
-                            text = "Showing ${pagedArticles.size} of ${filteredArticles.size} matching stories (${allSlots.size} total slots). Demo slots are explicitly labeled and automatically replaced as live feeds update.",
+                            text = "Showing ${pagedArticles.size} of ${filteredArticles.size} stories. Image credits and original sources are attributed on every report.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 12.dp)

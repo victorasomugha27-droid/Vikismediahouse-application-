@@ -79,7 +79,11 @@
         "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
         "category": {
           "type": "string",
-          "enum": ["MEMBERSHIP_PAYMENT", "ADVERTISING", "EVENT_COVERAGE", "JINGLES_AUDIO", "DIGITAL_PR", "MARKETPLACE_LISTING"],
+          "enum": [
+            "MEMBERSHIP_PAYMENT", "ADVERTISING", "EVENT_COVERAGE", "JINGLES_AUDIO",
+            "DIGITAL_PR", "MARKETPLACE_LISTING",
+            "JOB_APPLICATION", "RADIO_ADVERT_DONFM", "RADIO_ADVERT_IKORO"
+          ],
           "description": "Type of enquiry submitted."
         },
         "title": { "type": "string", "description": "Short enquiry subject (2..120 chars)." },

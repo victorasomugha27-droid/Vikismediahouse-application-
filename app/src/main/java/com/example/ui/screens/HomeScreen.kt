@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -94,6 +96,9 @@ fun HomeScreen(
     onNavigateMovies: () -> Unit,
     onNavigateSporty: () -> Unit,
     onNavigateMarketplace: () -> Unit,
+    onNavigateServices: () -> Unit,
+    onNavigateJobs: () -> Unit,
+    onNavigateRadioAds: () -> Unit,
     onNavigateNotifications: () -> Unit,
     onNavigateAccount: () -> Unit,
     modifier: Modifier = Modifier
@@ -102,22 +107,23 @@ fun HomeScreen(
     val status = MembershipStatus.fromRaw(profile?.membershipStatus)
     val greetingName = profile?.displayName?.split(" ")?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Member"
     val bookmarks = (bookmarksState as? UiState.Success)?.data.orEmpty()
+    val liveNewsCount = when (newsroomState) {
+        is NewsroomFeedState.Loaded -> newsroomState.articles.count { !it.isDemoSlot }
+        is NewsroomFeedState.Error -> newsroomState.cachedArticles.count { !it.isDemoSlot }
+        NewsroomFeedState.Loading -> BrandCatalog.editorialNewsUpdates.size
+    }
 
     val tiles = listOf(
+        QuickSectionTile("market", "Marketplace", "Shop Goods", Icons.Filled.Storefront, onNavigateMarketplace),
+        QuickSectionTile("services", "Service Place", "Media & PR", Icons.Filled.LiveTv, onNavigateServices),
+        QuickSectionTile("jobs", "Job Offers", "Media & Tech", Icons.Filled.Work, onNavigateJobs),
+        QuickSectionTile("radio_ads", "Radio Advert", "Don 103.7 • Ikoro 93.3", Icons.Filled.Campaign, onNavigateRadioAds),
         QuickSectionTile("tv", "Viki’s TV", "Channels", Icons.Filled.LiveTv, onNavigateTv),
-        QuickSectionTile("sporty", "Sporty TV", "Live Matches", Icons.Filled.SportsSoccer, onNavigateSporty),
+        QuickSectionTile("sporty", "Sports Hub", "Football & NBA", Icons.Filled.SportsSoccer, onNavigateSporty),
         QuickSectionTile("music", "Music Lounge", "Audio & Spotify", Icons.Filled.LibraryMusic, onNavigateMusic),
-        QuickSectionTile("news", "Abia News", "Auto-Updating", Icons.Filled.Newspaper, onNavigateNews),
+        QuickSectionTile("news", "Newsroom", "Live Stories", Icons.Filled.Newspaper, onNavigateNews),
         QuickSectionTile("radio", "Radio", "Stations", Icons.Filled.Podcasts, onNavigateRadio),
-        QuickSectionTile("movies", "Movies", "Fullscreen", Icons.Filled.Movie, onNavigateMovies),
-        QuickSectionTile("market", "Marketplace", "Services", Icons.Filled.Storefront, onNavigateMarketplace),
-        QuickSectionTile(
-            "alerts",
-            "Notifications",
-            if (unreadCount > 0) "$unreadCount unread" else "Inbox",
-            Icons.Filled.Notifications,
-            onNavigateNotifications
-        )
+        QuickSectionTile("movies", "Movies", "Fullscreen", Icons.Filled.Movie, onNavigateMovies)
     )
 
     LazyColumn(
@@ -178,17 +184,17 @@ fun HomeScreen(
             }
         }
 
-        // Content Snapshot Counts
+        // Content Snapshot Counts (Zero demo-slot numbers)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SnapshotCountPill("300", "News", onNavigateNews, Modifier.weight(1f))
+                SnapshotCountPill("$liveNewsCount", "News", onNavigateNews, Modifier.weight(1f))
                 SnapshotCountPill("15", "Leagues", onNavigateSporty, Modifier.weight(1f))
-                SnapshotCountPill("${BrandCatalog.moviesAndVideos.size}", "Videos", onNavigateMovies, Modifier.weight(1f))
-                SnapshotCountPill("${BrandCatalog.songUpdates.size}", "Songs", onNavigateMusic, Modifier.weight(1f))
-                SnapshotCountPill("${BrandCatalog.marketplaceOfferings.size}", "Market", onNavigateMarketplace, Modifier.weight(1f))
+                SnapshotCountPill("${BrandCatalog.marketplaceOfferings.size}", "Services", onNavigateServices, Modifier.weight(1f))
+                SnapshotCountPill("${com.example.data.JobsAndRadioAdsCatalog.jobOffers.size}", "Jobs", onNavigateJobs, Modifier.weight(1f))
+                SnapshotCountPill("2 FM", "Ads", onNavigateRadioAds, Modifier.weight(1f))
             }
         }
 

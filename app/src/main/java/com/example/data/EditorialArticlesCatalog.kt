@@ -3,12 +3,9 @@ package com.example.data
 import com.example.R
 
 /**
- * Original editorial articles, opinion columns, and the structured 300-slot feed builder.
- * Demo slots are ALWAYS explicitly marked with isDemoSlot = true and ArticleKind.DEMO_SLOT
- * so readers can distinguish open/placeholder desk slots from reported news and editorials.
+ * Original editorial articles, opinion columns, and newsroom beat filtering helpers.
  */
 object EditorialArticlesCatalog {
-    const val TARGET_STORY_SLOTS = 300
 
     val newsroomFilterTabs: List<String> = listOf(
         "All",
@@ -370,120 +367,5 @@ object EditorialArticlesCatalog {
             else -> article.category.equals(tab, ignoreCase = true) ||
                 mapToBeatCategory(article.category).equals(tab, ignoreCase = true)
         }
-    }
-
-    /**
-     * Ensures the Newsroom always exposes 300 image-led story slots.
-     * Real fetched stories and original editorials always appear FIRST.
-     * Any remaining slots up to 300 are explicitly labeled as DEMO_SLOT so readers
-     * clearly distinguish live journalism from open/demo slots.
-     */
-    fun build300StorySlots(realAndEditorial: List<NewsroomArticle>): List<NewsroomArticle> {
-        if (realAndEditorial.size >= TARGET_STORY_SLOTS) {
-            return realAndEditorial.take(TARGET_STORY_SLOTS)
-        }
-        val out = ArrayList<NewsroomArticle>(TARGET_STORY_SLOTS)
-        out.addAll(realAndEditorial)
-
-        val remaining = TARGET_STORY_SLOTS - out.size
-        val nowMs = System.currentTimeMillis()
-        for (i in 0 until remaining) {
-            val slotNumber = out.size + 1
-            val beat = coreBeats[i % coreBeats.size]
-            val drawable = drawableForBeat(beat, i)
-            val deskTopic = topicLabelForBeat(beat, i)
-            out.add(
-                NewsroomArticle(
-                    id = "demo_slot_${slotNumber}",
-                    title = "Open $beat Slot #$slotNumber — $deskTopic",
-                    summary = "Demo editorial slot reserved for incoming live RSS dispatches, NewsAPI feeds, or original Viki’s Media House reporting.",
-                    fullBody = """
-                        This card is clearly labeled as a Demo Slot in our 300-slot image-led newsroom grid.
-
-                        As live feeds sync automatically (or when you configure NEWS_API_KEY in AI Studio Secrets), real verified stories with source links and image credits fill these slots automatically.
-
-                        No fictional news claims are displayed here.
-
-                        Credit: Viki’s Media House Newsroom Template (Demo Slot)
-                    """.trimIndent(),
-                    category = beat,
-                    sourceName = "Viki’s Media House (Demo Slot)",
-                    sourceUrl = BrandCatalog.PUBLIC_SITE_URL,
-                    imageResId = drawable,
-                    imageSource = "Viki’s Media Archive (Illustrative)",
-                    imageCredit = "Illustrative Desk Image • Viki’s Media Archive",
-                    authorName = "Assignment Desk",
-                    authorRole = "Demo Slot",
-                    publishedLabel = "Demo Slot #$slotNumber",
-                    publishedEpochMs = nowMs - ((100L + i) * 3600_000L),
-                    readTime = "Slot preview",
-                    isEditorialPreview = false,
-                    isLiveFetched = false,
-                    kind = ArticleKind.DEMO_SLOT,
-                    isDemoSlot = true
-                )
-            )
-        }
-        return out
-    }
-
-    private fun drawableForBeat(beat: String, index: Int): Int {
-        val pool = when (beat) {
-            "Current Affairs" -> listOf(
-                R.drawable.img_abia_newsroom,
-                R.drawable.img_news_desk,
-                R.drawable.img_world_summit,
-                R.drawable.img_court_building,
-                R.drawable.img_road_construction
-            )
-            "Business" -> listOf(
-                R.drawable.img_aba_commerce,
-                R.drawable.img_lagos_skyline,
-                R.drawable.img_energy_grid,
-                R.drawable.img_transit_hub,
-                R.drawable.img_farming_harvest
-            )
-            "Technology" -> listOf(
-                R.drawable.img_tech_office,
-                R.drawable.img_energy_grid,
-                R.drawable.img_climate_earth,
-                R.drawable.img_lagos_skyline
-            )
-            "Entertainment" -> listOf(
-                R.drawable.img_afrobeats_stage,
-                R.drawable.img_concert_crowd,
-                R.drawable.img_cinema_reel,
-                R.drawable.img_red_carpet,
-                R.drawable.img_film_set,
-                R.drawable.img_music_lounge
-            )
-            "Lifestyle" -> listOf(
-                R.drawable.img_market_textile,
-                R.drawable.img_clinic_modern,
-                R.drawable.img_school_campus,
-                R.drawable.img_music_lounge,
-                R.drawable.img_climate_earth
-            )
-            "Sports" -> listOf(
-                R.drawable.img_sports_arena,
-                R.drawable.img_concert_crowd,
-                R.drawable.img_transit_hub
-            )
-            else -> listOf(R.drawable.img_news_desk)
-        }
-        return pool[index % pool.size]
-    }
-
-    private fun topicLabelForBeat(beat: String, index: Int): String {
-        val labels = when (beat) {
-            "Current Affairs" -> listOf("Civic Briefing", "Policy Update", "Regional Dispatch", "World Affairs", "Public Works")
-            "Business" -> listOf("Markets Watch", "SME Trade Desk", "Infrastructure Brief", "Energy & Industry", "Export Pulse")
-            "Technology" -> listOf("Fintech & Payments", "AI & Policy", "Telecoms & Cloud", "Startup Signal", "Cyber Safety")
-            "Entertainment" -> listOf("Music Release", "Nollywood Desk", "Festival Report", "Live Stage", "Screen Review")
-            "Lifestyle" -> listOf("Health & Wellness", "Style & Craft", "City Living", "Food & Travel", "Community Guide")
-            "Sports" -> listOf("Matchday Brief", "NPFL & Africa Watch", "Europe & Saudi Desk", "NBA Court Watch", "Tactical Notebook")
-            else -> listOf("News Desk")
-        }
-        return labels[index % labels.size]
     }
 }

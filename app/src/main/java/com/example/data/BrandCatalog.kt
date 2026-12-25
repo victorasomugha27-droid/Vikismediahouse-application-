@@ -135,10 +135,10 @@ object BrandCatalog {
             detail = "Private user profiles, bookmarks, follows, enquiries, and notifications isolated per user UID. Schema & backup guide documented in docs/DATABASE_AND_STORAGE.md."
         ),
         ConfigCheckItem(
-            title = "300-Slot Newsroom & Editorials",
+            title = "Live Newsroom & Editorials",
             statusLabel = "Active",
             isConfigured = true,
-            detail = "18 public RSS feeds across Current Affairs, Business, Technology, Entertainment, Lifestyle & Sports plus labeled original Editorials and Demo Slots. Optional NEWS_API_KEY supported."
+            detail = "18 public RSS feeds across Current Affairs, Business, Technology, Entertainment, Lifestyle & Sports plus clearly labeled original Editorials & Opinions. Optional NEWS_API_KEY supported."
         ),
         ConfigCheckItem(
             title = "Football & Basketball Sports Hub",

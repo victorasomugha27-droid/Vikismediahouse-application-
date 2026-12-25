@@ -44,7 +44,10 @@ enum class EnquiryCategory(val label: String) {
     EVENT_COVERAGE("Event Coverage & Filming"),
     JINGLES_AUDIO("Radio & TV Jingles"),
     DIGITAL_PR("Digital PR & Press Release"),
-    MARKETPLACE_LISTING("Marketplace Listing");
+    MARKETPLACE_LISTING("Marketplace Listing"),
+    JOB_APPLICATION("Job Offer Application"),
+    RADIO_ADVERT_DONFM("Don FM 103.7 Advert"),
+    RADIO_ADVERT_IKORO("Ikoro 93.3 FM Advert");
 
     companion object {
         fun fromRaw(raw: String?): EnquiryCategory =
@@ -228,6 +231,42 @@ data class MarketplaceSpotlight(
     val categoryLabel: String,
     val summary: String,
     val imageResId: Int,
+    val enquiryCategory: EnquiryCategory
+)
+
+data class JobOfferItem(
+    val id: String,
+    val title: String,
+    val company: String,
+    val location: String,
+    val category: String,
+    val workType: String,
+    val compensationNote: String,
+    val summary: String,
+    val requirements: List<String>,
+    val imageResId: Int
+)
+
+data class RadioAdStation(
+    val id: String,
+    val name: String,
+    val frequency: String,
+    val city: String,
+    val groupName: String,
+    val audienceFocus: String,
+    val address: String,
+    val enquiryCategory: EnquiryCategory,
+    val imageResId: Int
+)
+
+data class RadioAdPackage(
+    val id: String,
+    val stationId: String,
+    val title: String,
+    val format: String,
+    val durationOrFreq: String,
+    val audienceNote: String,
+    val priceNote: String,
     val enquiryCategory: EnquiryCategory
 )
 

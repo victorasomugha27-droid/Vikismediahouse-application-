@@ -83,7 +83,11 @@ service cloud.firestore {
     function isValidServiceEnquiry(data, userId) {
       return data.userId == userId &&
         data.category is string &&
-        data.category in ['MEMBERSHIP_PAYMENT', 'ADVERTISING', 'EVENT_COVERAGE', 'JINGLES_AUDIO', 'DIGITAL_PR', 'MARKETPLACE_LISTING'] &&
+        data.category in [
+          'MEMBERSHIP_PAYMENT', 'ADVERTISING', 'EVENT_COVERAGE', 'JINGLES_AUDIO',
+          'DIGITAL_PR', 'MARKETPLACE_LISTING',
+          'JOB_APPLICATION', 'RADIO_ADVERT_DONFM', 'RADIO_ADVERT_IKORO'
+        ] &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
         data.details is string && data.details.size() >= 4 && data.details.size() <= 1000 &&
         (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 32)) &&

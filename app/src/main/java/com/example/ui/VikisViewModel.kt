@@ -188,7 +188,7 @@ class VikisViewModel(
                 val synced = liveNewsRepository.syncLatestNews()
                 _newsroomState.value = NewsroomFeedState.Loaded(
                     siteReachable = true,
-                    endpointNote = "${synced.realStoryCount} live & editorial stories + ${synced.articles.size - synced.realStoryCount} labeled demo slots (${synced.articles.size} total).",
+                    endpointNote = "${synced.articles.size} live stories & editorials synced.",
                     articles = synced.articles,
                     lastUpdatedMs = synced.lastUpdatedMs,
                     isRefreshing = false

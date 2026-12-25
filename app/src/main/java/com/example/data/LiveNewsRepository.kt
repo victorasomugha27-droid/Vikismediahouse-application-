@@ -206,9 +206,8 @@ class LiveNewsRepository(
     suspend fun loadCached(): CachedNewsResult = withContext(Dispatchers.IO) {
         val archive = baseEditorialArchive()
         if (!cacheFile.exists()) {
-            val slots = EditorialArticlesCatalog.build300StorySlots(archive)
             return@withContext CachedNewsResult(
-                articles = slots,
+                articles = archive,
                 lastUpdatedMs = 0L,
                 realStoryCount = archive.size
             )
@@ -220,6 +219,7 @@ class LiveNewsRepository(
             val list = ArrayList<NewsroomArticle>(arr.length())
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optBoolean("isDemoSlot", false)) continue
                 val title = obj.optString("title").trim()
                 val sourceUrl = obj.optString("sourceUrl").trim()
                 if (title.isEmpty() || !isSafeHttpUrl(sourceUrl)) continue
@@ -229,6 +229,7 @@ class LiveNewsRepository(
                 val kind = runCatching {
                     ArticleKind.valueOf(obj.optString("kind", ArticleKind.REPORTED_NEWS.name))
                 }.getOrDefault(ArticleKind.REPORTED_NEWS)
+                if (kind == ArticleKind.DEMO_SLOT) continue
                 list.add(
                     NewsroomArticle(
                         id = obj.optString("id").ifBlank { stableId(sourceUrl, title) },
@@ -250,15 +251,14 @@ class LiveNewsRepository(
                         readTime = obj.optString("readTime"),
                         isLiveFetched = obj.optBoolean("isLiveFetched", true),
                         kind = kind,
-                        isDemoSlot = obj.optBoolean("isDemoSlot", false)
+                        isDemoSlot = false
                     )
                 )
             }
             val merged = mergeDeduplicateAndSort(list, archive)
-            val slots = EditorialArticlesCatalog.build300StorySlots(merged)
-            CachedNewsResult(slots, updatedAt, merged.size)
+            CachedNewsResult(merged, updatedAt, merged.size)
         } catch (_: Exception) {
-            CachedNewsResult(EditorialArticlesCatalog.build300StorySlots(archive), 0L, archive.size)
+            CachedNewsResult(archive, 0L, archive.size)
         }
     }
 
@@ -281,15 +281,14 @@ class LiveNewsRepository(
         val nowMs = System.currentTimeMillis()
         if (fetched.isNotEmpty()) {
             val mergedReal = mergeDeduplicateAndSort(fetched, archive)
-            saveCache(mergedReal.filterNot { it.isDemoSlot }, nowMs)
-            val full300 = EditorialArticlesCatalog.build300StorySlots(mergedReal)
-            CachedNewsResult(full300, nowMs, mergedReal.size)
+            saveCache(mergedReal, nowMs)
+            CachedNewsResult(mergedReal, nowMs, mergedReal.size)
         } else {
             val existing = loadCached()
             if (existing.lastUpdatedMs > 0L) {
                 existing
             } else {
-                CachedNewsResult(EditorialArticlesCatalog.build300StorySlots(archive), 0L, archive.size)
+                CachedNewsResult(archive, 0L, archive.size)
             }
         }
     }

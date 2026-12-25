@@ -26,11 +26,13 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrandCatalog
 import com.example.data.EnquiryCategory
+import com.example.data.JobOfferItem
 import com.example.data.LiveNewsRepository
 import com.example.data.MarketplaceProduct
 import com.example.data.MediaBookmark
@@ -95,16 +98,18 @@ private const val PRODUCT_PAGE_SIZE = 24
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarketplaceScreen(
+    initialTab: Int = 0,
     partnerState: PartnerMarketplaceState,
     bookmarks: List<MediaBookmark>,
     enquiries: List<ServiceEnquiry>,
     isActionLoading: Boolean,
     onRefreshPartnerGoods: () -> Unit,
     onToggleProductBookmark: (MarketplaceProduct, Boolean) -> Unit,
+    onToggleJobBookmark: (JobOfferItem, Boolean) -> Unit,
     onSubmitEnquiry: (EnquiryCategory, String, String, String?, () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
 
     Column(modifier = modifier.fillMaxSize()) {
         SecondaryTabRow(
@@ -122,29 +127,54 @@ fun MarketplaceScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Shop Goods") },
+                text = { Text("Market", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 icon = { Icon(Icons.Filled.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 modifier = Modifier.testTag("marketplace_tab_goods")
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Media Services") },
+                text = { Text("Services", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 icon = { Icon(Icons.Filled.Storefront, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 modifier = Modifier.testTag("marketplace_tab_services")
             )
+            Tab(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                text = { Text("Jobs", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                icon = { Icon(Icons.Filled.Work, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.testTag("marketplace_tab_jobs")
+            )
+            Tab(
+                selected = selectedTab == 3,
+                onClick = { selectedTab = 3 },
+                text = { Text("Radio Ads", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                icon = { Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.testTag("marketplace_tab_radio_ads")
+            )
         }
 
-        if (selectedTab == 0) {
-            PartnerGoodsCatalogTab(
+        when (selectedTab) {
+            0 -> PartnerGoodsCatalogTab(
                 partnerState = partnerState,
                 bookmarks = bookmarks,
                 onRefresh = onRefreshPartnerGoods,
                 onToggleProductBookmark = onToggleProductBookmark,
                 onSwitchToServices = { selectedTab = 1 }
             )
-        } else {
-            MediaServicesTab(
+            1 -> MediaServicesTab(
+                enquiries = enquiries,
+                isActionLoading = isActionLoading,
+                onSubmitEnquiry = onSubmitEnquiry
+            )
+            2 -> JobOffersTab(
+                bookmarks = bookmarks,
+                enquiries = enquiries,
+                isActionLoading = isActionLoading,
+                onToggleJobBookmark = onToggleJobBookmark,
+                onSubmitEnquiry = onSubmitEnquiry
+            )
+            else -> RadioAdvertsTab(
                 enquiries = enquiries,
                 isActionLoading = isActionLoading,
                 onSubmitEnquiry = onSubmitEnquiry
@@ -731,7 +761,13 @@ private fun MediaServicesTab(
     var contactPhone by remember { mutableStateOf("") }
 
     val serviceCategories = remember {
-        EnquiryCategory.entries.filter { it != EnquiryCategory.MEMBERSHIP_PAYMENT }
+        listOf(
+            EnquiryCategory.ADVERTISING,
+            EnquiryCategory.EVENT_COVERAGE,
+            EnquiryCategory.JINGLES_AUDIO,
+            EnquiryCategory.DIGITAL_PR,
+            EnquiryCategory.MARKETPLACE_LISTING
+        )
     }
 
     LazyColumn(
@@ -742,8 +778,8 @@ private fun MediaServicesTab(
         item {
             EditorialSectionHeader(
                 eyebrow = "Commercial & Community",
-                title = "Media Services",
-                subtitle = "${BrandCatalog.marketplaceOfferings.size} services, media bookings, and local business listings."
+                title = "Service Place",
+                subtitle = "${BrandCatalog.marketplaceOfferings.size} media, production & business services open for booking."
             )
         }
 

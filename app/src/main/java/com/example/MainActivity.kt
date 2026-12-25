@@ -130,6 +130,9 @@ private object AppRoutes {
     const val MORE = "more"
     const val MOVIES = "movies"
     const val MARKETPLACE = "marketplace"
+    const val SERVICES = "services"
+    const val JOBS = "jobs"
+    const val RADIO_ADS = "radio_ads"
     const val NOTIFICATIONS = "notifications"
     const val ACCOUNT = "account"
 }
@@ -334,6 +337,9 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
         AppRoutes.TV,
         AppRoutes.MOVIES,
         AppRoutes.MARKETPLACE,
+        AppRoutes.SERVICES,
+        AppRoutes.JOBS,
+        AppRoutes.RADIO_ADS,
         AppRoutes.NOTIFICATIONS,
         AppRoutes.ACCOUNT,
         AppRoutes.AUDIO_RADIO
@@ -348,7 +354,10 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
         AppRoutes.AUDIO_RADIO -> "Radio Stations"
         AppRoutes.MORE -> "More Desks"
         AppRoutes.MOVIES -> "Movies & Videos"
-        AppRoutes.MARKETPLACE -> "Marketplace & Services"
+        AppRoutes.MARKETPLACE -> "Marketplace"
+        AppRoutes.SERVICES -> "Service Place"
+        AppRoutes.JOBS -> "Job Offers"
+        AppRoutes.RADIO_ADS -> "Radio Adverts"
         AppRoutes.NOTIFICATIONS -> "Notifications"
         AppRoutes.ACCOUNT -> "Account & Settings"
         else -> BrandCatalog.BRAND_NAME
@@ -534,6 +543,9 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     onNavigateMovies = { navController.navigate(AppRoutes.MOVIES) },
                                     onNavigateSporty = { navigateTopLevel(AppRoutes.SPORTY_TV) },
                                     onNavigateMarketplace = { navController.navigate(AppRoutes.MARKETPLACE) },
+                                    onNavigateServices = { navController.navigate(AppRoutes.SERVICES) },
+                                    onNavigateJobs = { navController.navigate(AppRoutes.JOBS) },
+                                    onNavigateRadioAds = { navController.navigate(AppRoutes.RADIO_ADS) },
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                                     onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) }
                                 )
@@ -674,8 +686,9 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     }
                                 )
                             }
-                            composable(AppRoutes.MARKETPLACE) {
+                            val renderCommerceHub: @Composable (Int) -> Unit = { startTab ->
                                 MarketplaceScreen(
+                                    initialTab = startTab,
                                     partnerState = partnerMarketplaceState,
                                     bookmarks = bookmarks,
                                     enquiries = enquiries,
@@ -690,11 +703,24 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                             currentlySaved = saved
                                         )
                                     },
+                                    onToggleJobBookmark = { job, saved ->
+                                        viewModel.toggleBookmark(
+                                            mediaId = job.id,
+                                            mediaType = MediaType.SERVICE,
+                                            title = job.title,
+                                            subtitle = "${job.company} • ${job.location}",
+                                            currentlySaved = saved
+                                        )
+                                    },
                                     onSubmitEnquiry = { cat, title, details, phone, done ->
                                         viewModel.submitEnquiry(cat, title, details, phone, done)
                                     }
                                 )
                             }
+                            composable(AppRoutes.MARKETPLACE) { renderCommerceHub(0) }
+                            composable(AppRoutes.SERVICES) { renderCommerceHub(1) }
+                            composable(AppRoutes.JOBS) { renderCommerceHub(2) }
+                            composable(AppRoutes.RADIO_ADS) { renderCommerceHub(3) }
                             composable(AppRoutes.NOTIFICATIONS) {
                                 NotificationsScreen(
                                     notificationsState = notificationsState,
@@ -759,6 +785,9 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     onNavigateSporty = { navController.navigate(AppRoutes.SPORTY_TV) },
                                     onNavigateMovies = { navController.navigate(AppRoutes.MOVIES) },
                                     onNavigateMarketplace = { navController.navigate(AppRoutes.MARKETPLACE) },
+                                    onNavigateServices = { navController.navigate(AppRoutes.SERVICES) },
+                                    onNavigateJobs = { navController.navigate(AppRoutes.JOBS) },
+                                    onNavigateRadioAds = { navController.navigate(AppRoutes.RADIO_ADS) },
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                                     onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) },
                                     onNavigateRadio = { navController.navigate(AppRoutes.AUDIO_RADIO) }

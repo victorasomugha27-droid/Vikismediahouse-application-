@@ -272,6 +272,56 @@ test("Bookmarks, follows, enquiries, and notifications align with Kotlin payload
   );
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("enquiries").get());
 
+  // Job application and Don FM 103.7 / Ikoro 93.3 FM radio advert enquiries
+  const jobRef = aliceDb.collection("users").doc(ALICE_UID).collection("enquiries").doc("job_001");
+  await assertSucceeds(
+    jobRef.set({
+      userId: ALICE_UID,
+      category: "JOB_APPLICATION",
+      title: "Job: Field News Reporter",
+      details: "Applicant: Chinedu Okafor\nRole: Field News Reporter (Umuahia)",
+      contactPhone: "+2348012345678",
+      status: "SUBMITTED_PENDING_REVIEW",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  const donFmRef = aliceDb.collection("users").doc(ALICE_UID).collection("enquiries").doc("rad_don_001");
+  await assertSucceeds(
+    donFmRef.set({
+      userId: ALICE_UID,
+      category: "RADIO_ADVERT_DONFM",
+      title: "Don FM 103.7: Ariaria Shoe Brand",
+      details: "Station: Don FM 103.7\nPackage: 30-Second Commercial Jingle Slot",
+      status: "SUBMITTED_PENDING_REVIEW",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  const ikoroRef = aliceDb.collection("users").doc(ALICE_UID).collection("enquiries").doc("rad_ikoro_001");
+  await assertSucceeds(
+    ikoroRef.set({
+      userId: ALICE_UID,
+      category: "RADIO_ADVERT_IKORO",
+      title: "Ikoro 93.3 FM: Town Union Notice",
+      details: "Station: Ikoro 93.3 FM\nPackage: Igbo Language Broadcast",
+      status: "SUBMITTED_PENDING_REVIEW",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    ikoroRef.set({
+      userId: ALICE_UID,
+      category: "RADIO_ADVERT_IKORO",
+      title: "Forged Approval",
+      details: "Trying to self-confirm radio slot",
+      status: "CONFIRMED",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
   // Notifications create, mark read, list; SPORTS category supported
   const notifRef = aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("sports_001");
   await assertSucceeds(

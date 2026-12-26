@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
@@ -41,6 +42,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -54,9 +59,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrandCatalog
+import com.example.data.LiveNewsRepository
 import com.example.data.MediaBookmark
 import com.example.data.MembershipStatus
 import com.example.data.NewsroomFeedState
+import com.example.data.SportyTvRepository
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.ui.components.EditorialSectionHeader
@@ -107,11 +114,16 @@ fun HomeScreen(
     val status = MembershipStatus.fromRaw(profile?.membershipStatus)
     val greetingName = profile?.displayName?.split(" ")?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Member"
     val bookmarks = (bookmarksState as? UiState.Success)?.data.orEmpty()
-    val liveNewsCount = when (newsroomState) {
-        is NewsroomFeedState.Loaded -> newsroomState.articles.count { !it.isDemoSlot }
-        is NewsroomFeedState.Error -> newsroomState.cachedArticles.count { !it.isDemoSlot }
-        NewsroomFeedState.Loading -> BrandCatalog.editorialNewsUpdates.size
+    val livePhotoArticles = remember(newsroomState) {
+        val raw = when (newsroomState) {
+            is NewsroomFeedState.Loaded -> newsroomState.articles
+            is NewsroomFeedState.Error -> newsroomState.cachedArticles
+            NewsroomFeedState.Loading -> emptyList()
+        }
+        raw.filter { !it.isDemoSlot && LiveNewsRepository.isValidNewsPhotoUrl(it.imageUrl) }
     }
+    val liveNewsCount = livePhotoArticles.size
+    var showIosGuide by remember { mutableStateOf(false) }
 
     val tiles = listOf(
         QuickSectionTile("market", "Marketplace", "Shop Goods", Icons.Filled.Storefront, onNavigateMarketplace),
@@ -191,7 +203,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SnapshotCountPill("$liveNewsCount", "News", onNavigateNews, Modifier.weight(1f))
-                SnapshotCountPill("15", "Leagues", onNavigateSporty, Modifier.weight(1f))
+                SnapshotCountPill("${SportyTvRepository.COMPETITIONS.size}", "Leagues", onNavigateSporty, Modifier.weight(1f))
                 SnapshotCountPill("${BrandCatalog.marketplaceOfferings.size}", "Services", onNavigateServices, Modifier.weight(1f))
                 SnapshotCountPill("${com.example.data.JobsAndRadioAdsCatalog.jobOffers.size}", "Jobs", onNavigateJobs, Modifier.weight(1f))
                 SnapshotCountPill("2 FM", "Ads", onNavigateRadioAds, Modifier.weight(1f))
@@ -227,79 +239,114 @@ fun HomeScreen(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("FOOTBALL & NBA HUB", style = MaterialTheme.typography.labelSmall, color = WarmGold, fontWeight = FontWeight.Bold)
-                        Text("Live Scores, Fixtures & Tables", style = MaterialTheme.typography.titleMedium, color = IvoryBright)
-                        Text("NPFL, Premier League, La Liga, Saudi Pro, UCL & NBA", style = MaterialTheme.typography.labelSmall, color = Ivory.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("FOOTBALL & NBA HUB • ${SportyTvRepository.COMPETITIONS.size} LEAGUES", style = MaterialTheme.typography.labelSmall, color = WarmGold, fontWeight = FontWeight.Bold)
+                        Text("Live Scores, Tables & Highlights", style = MaterialTheme.typography.titleMedium, color = IvoryBright)
+                        Text("NPFL, NBA East/West, EPL, La Liga, UCL & Saudi Pro", style = MaterialTheme.typography.labelSmall, color = Ivory.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = WarmGold, modifier = Modifier.size(18.dp))
                 }
             }
         }
 
-        // Latest Updates Carousel (Pure photos, clean editorial text below)
+        // Live Real-Photo News Carousel (Zero illustrative images, credit below photo)
         item {
+            val carouselArticles = remember(livePhotoArticles) { livePhotoArticles.take(12) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 EditorialSectionHeader(
-                    eyebrow = "Editorial Desk",
+                    eyebrow = "Verified Live Desk",
                     title = "Latest Stories & Updates",
-                    subtitle = "Across news, cinema, music, broadcast, and local commerce."
+                    subtitle = if (carouselArticles.isNotEmpty()) {
+                        "Live news with verified publisher photos from Abia, Nigeria & the world."
+                    } else {
+                        "Syncing live stories with verified publisher photos..."
+                    },
+                    actionLabel = "All News",
+                    onActionClick = onNavigateNews
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(BrandCatalog.homeUpdates, key = { it.id }) { upd ->
-                        Card(
-                            modifier = Modifier
-                                .width(272.dp)
-                                .clickable {
-                                    when (upd.targetSection) {
-                                        "news" -> onNavigateNews()
-                                        "movies" -> onNavigateMovies()
-                                        "music" -> onNavigateMusic()
-                                        "tv" -> onNavigateTv()
-                                        "marketplace" -> onNavigateMarketplace()
-                                        else -> onNavigateTv()
+                if (carouselArticles.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(carouselArticles, key = { it.id }) { article ->
+                            Card(
+                                modifier = Modifier
+                                    .width(276.dp)
+                                    .clickable(onClick = onNavigateNews)
+                                    .testTag("home_live_article_${article.id}"),
+                                shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column {
+                                    SmartEditorialImage(
+                                        imageUrl = article.imageUrl,
+                                        fallbackResId = null,
+                                        contentDescription = article.title,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(156.dp)
+                                    )
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = article.category.uppercase(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = LiveNewsRepository.formatRelativeDate(article.publishedEpochMs),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = article.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = article.summary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "Photo: ${article.sourceName.ifBlank { article.imageCredit }}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                }
-                                .testTag("home_update_${upd.id}"),
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column {
-                                SmartEditorialImage(
-                                    imageUrl = upd.imageUrl,
-                                    fallbackResId = upd.imageResId,
-                                    contentDescription = upd.title,
-                                    isLogo = upd.imageIsLogo,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(152.dp)
-                                )
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(
-                                        text = upd.sectionLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.tertiary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = upd.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = upd.summary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
                             }
                         }
+                    }
+                } else {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onNavigateNews),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Text(
+                            text = "Pull to refresh in Newsroom to load verified-photo stories from Abia State, Nigeria, sports, entertainment & world desks.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
                     }
                 }
             }
@@ -416,8 +463,56 @@ fun HomeScreen(
             )
         }
 
+        // iOS / iPhone & Web App Access Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showIosGuide = true }
+                    .testTag("home_ios_access_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(40.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = ForestGreen
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.PhoneIphone, contentDescription = null, tint = WarmGold, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Using an iPhone or iPad?",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Add the Viki’s Media House web app to your Home Screen via Safari.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = ForestGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
         // Featured Abia State Newsroom Card
         item {
+            val leadPhoto = livePhotoArticles.firstOrNull()
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -428,17 +523,19 @@ fun HomeScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_abia_newsroom),
-                        contentDescription = "Abia State Newsroom",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(132.dp)
-                    )
+                    if (leadPhoto != null) {
+                        SmartEditorialImage(
+                            imageUrl = leadPhoto.imageUrl,
+                            fallbackResId = null,
+                            contentDescription = leadPhoto.title,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                        )
+                    }
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "NEWSROOM",
+                            text = "VERIFIED NEWSROOM",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.tertiary
                         )
@@ -450,14 +547,30 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${BrandCatalog.editorialNewsUpdates.size} stories spanning local governance, economy, entertainment, sports, and global news with original source credit.",
+                            text = if (liveNewsCount > 0) {
+                                "$liveNewsCount live verified-photo stories across Abia State, Nigeria, sports, business, technology, entertainment & world news."
+                            } else {
+                                "Real-photo news stories across Abia State, Nigeria, sports, business, technology, entertainment & world desks."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (leadPhoto != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Lead photo: ${leadPhoto.sourceName.ifBlank { leadPhoto.imageCredit }}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showIosGuide) {
+        IosWebAccessSheet(onDismiss = { showIosGuide = false })
     }
 }
 

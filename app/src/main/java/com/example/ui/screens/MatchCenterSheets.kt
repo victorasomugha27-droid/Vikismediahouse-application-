@@ -104,7 +104,7 @@ fun RichMatchDetailSheet(
     var innerTab by remember(match.id) { mutableIntStateOf(0) }
     val innerTabs = listOf("Commentary", "Lineups", "Stats", "H2H & Form", "Report")
 
-    val videoSource: VideoSource? = remember(match, summary?.videoStreamUrl) {
+    val videoSource: VideoSource? = remember(match, summary?.videoStreamUrl, summary?.youtubeHighlightId) {
         when {
             !match.streamUrl.isNullOrBlank() -> VideoSource.DirectStream(
                 url = match.streamUrl,
@@ -123,6 +123,15 @@ fun RichMatchDetailSheet(
                 title = match.highlightLabel ?: "${match.homeTeam} vs ${match.awayTeam}",
                 subtitle = match.leagueName,
                 isLive = match.status == MatchStatus.LIVE
+            )
+            !summary?.youtubeHighlightId.isNullOrBlank() -> VideoSource.YouTube(
+                videoId = summary!!.youtubeHighlightId!!,
+                title = summary.youtubeHighlightTitle.ifBlank { "${match.homeTeam} vs ${match.awayTeam} Highlights" },
+                subtitle = buildString {
+                    if (summary.youtubeHighlightChannel.isNotBlank()) append(summary.youtubeHighlightChannel).append(" • ")
+                    append("In-App YouTube Highlights")
+                },
+                isLive = false
             )
             else -> null
         }
@@ -687,8 +696,20 @@ private fun ReportAndHighlightsSection(
     onWatchFullscreen: (VideoSource) -> Unit
 ) {
     if (videoSource != null) {
-        Text("IN-APP HIGHLIGHTS & BROADCAST", style = MaterialTheme.typography.labelMedium, color = SportsArenaNavy, fontWeight = FontWeight.Bold)
+        val label = if (videoSource is VideoSource.YouTube) {
+            "YOUTUBE MATCH HIGHLIGHTS (IN-APP)"
+        } else {
+            "IN-APP HIGHLIGHTS & BROADCAST"
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = SportsArenaNavy, fontWeight = FontWeight.Bold)
         InAppVideoPlayer(source = videoSource)
+        if (videoSource is VideoSource.YouTube) {
+            Text(
+                text = "${videoSource.title} • ${videoSource.subtitle}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Button(
             onClick = { onWatchFullscreen(videoSource) },
             colors = ButtonDefaults.buttonColors(containerColor = SportsArenaNavy),
@@ -708,12 +729,16 @@ private fun ReportAndHighlightsSection(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = if (match.status == MatchStatus.FINISHED) "Official Highlights Unavailable" else "Licensed Live Stream Not Linked",
+                        text = if (match.status == MatchStatus.FINISHED) "No YouTube Highlights Found Yet" else "Live Stream Not Linked",
                         style = MaterialTheme.typography.titleSmall,
                         color = SportsArenaNavy
                     )
                     Text(
-                        text = "No authorized stream URL is linked for this match yet. All match commentary, stats, lineups, and reports remain right here in the app.",
+                        text = if (match.status == MatchStatus.FINISHED) {
+                            "No YouTube highlight found for this finished match yet. All match commentary, stats, lineups, and reports remain right here in the app."
+                        } else {
+                            "YouTube highlights are searched automatically once a match finishes. Live commentary, stats, and lineups stay inside the app."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -922,6 +947,8 @@ fun ClubProfileSheet(
                     }
                 } else if (!state.errorMessage.isNullOrBlank()) {
                     InfoNoticeBox(state.errorMessage)
+                } else {
+                    InfoNoticeBox("The full squad roster for ${state.teamName} is not currently published by the free public feed. Standings, venue, and fixtures remain live above.")
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))

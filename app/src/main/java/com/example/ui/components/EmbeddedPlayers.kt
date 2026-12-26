@@ -73,7 +73,6 @@ fun SmartEditorialImage(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val resolvedRes = fallbackResId ?: R.drawable.img_news_desk
 
     if (isLogo && !imageUrl.isNullOrBlank()) {
         Box(
@@ -100,12 +99,20 @@ fun SmartEditorialImage(
                     }
                 },
                 error = {
-                    Image(
-                        painter = painterResource(id = resolvedRes),
-                        contentDescription = contentDescription,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    if (fallbackResId != null) {
+                        Image(
+                            painter = painterResource(id = fallbackResId),
+                            contentDescription = contentDescription,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                    }
                 }
             )
         }
@@ -129,21 +136,33 @@ fun SmartEditorialImage(
                 }
             },
             error = {
-                Image(
-                    painter = painterResource(id = resolvedRes),
-                    contentDescription = contentDescription,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (fallbackResId != null) {
+                    Image(
+                        painter = painterResource(id = fallbackResId),
+                        contentDescription = contentDescription,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                }
             }
         )
-    } else {
+    } else if (fallbackResId != null) {
         Image(
-            painter = painterResource(id = resolvedRes),
+            painter = painterResource(id = fallbackResId),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter,
             modifier = modifier
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)
         )
     }
 }

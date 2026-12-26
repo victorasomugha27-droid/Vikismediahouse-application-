@@ -29,8 +29,7 @@ private data class RssSource(
     val name: String,
     val url: String,
     val category: String,
-    val fallbackResId: Int,
-    val maxItems: Int = 18
+    val maxItems: Int = 35
 )
 
 data class CachedNewsResult(
@@ -39,242 +38,98 @@ data class CachedNewsResult(
     val realStoryCount: Int = 0
 )
 
+/**
+ * Fetches ONLY real, verified news stories that carry genuine publisher photographs
+ * (direct RSS media/thumbnail/content images or ESPN JSON article photos).
+ * Zero illustrative placeholder images are ever substituted into newsroom stories.
+ */
 class LiveNewsRepository(
     context: Context,
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .build()
 ) {
     private val cacheFile = File(context.applicationContext.filesDir, CACHE_FILENAME)
 
     private val rssSources = listOf(
-        // Abia State (Local & Recent — 50+ target)
-        RssSource(
-            name = "Google News Abia (7d)",
-            url = "https://news.google.com/rss/search?q=Abia+State+when:7d&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Abia State",
-            fallbackResId = R.drawable.img_abia_newsroom,
-            maxItems = 60
-        ),
-        RssSource(
-            name = "Google News Aba & Umuahia",
-            url = "https://news.google.com/rss/search?q=Aba+OR+Umuahia+OR+Abia+government+infrastructure&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Abia State",
-            fallbackResId = R.drawable.img_aba_commerce,
-            maxItems = 50
-        ),
-        // Current Affairs (Nigeria Today, Africa & World — 50+ target)
-        RssSource(
-            name = "Google News Nigeria Today",
-            url = "https://news.google.com/rss/search?q=Nigeria+news+when:1d&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Current Affairs",
-            fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 60
-        ),
-        RssSource(
-            name = "Channels TV",
-            url = "https://www.channelstv.com/feed/",
-            category = "Current Affairs",
-            fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "Premium Times",
-            url = "https://www.premiumtimesng.com/feed",
-            category = "Current Affairs",
-            fallbackResId = R.drawable.img_news_desk,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "Punch News",
-            url = "https://punchng.com/feed/",
-            category = "Current Affairs",
-            fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "Vanguard News",
-            url = "https://www.vanguardngr.com/feed/",
-            category = "Current Affairs",
-            fallbackResId = R.drawable.img_news_desk,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "BBC Africa",
-            url = "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
-            category = "Current Affairs",
-            fallbackResId = R.drawable.img_world_summit,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "BBC World",
-            url = "https://feeds.bbci.co.uk/news/world/rss.xml",
-            category = "Current Affairs",
-            fallbackResId = R.drawable.img_world_summit,
-            maxItems = 45
-        ),
-        // Business (50+ target)
-        RssSource(
-            name = "Google News Business Today",
-            url = "https://news.google.com/rss/search?q=business+economy+finance+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Business",
-            fallbackResId = R.drawable.img_aba_commerce,
-            maxItems = 60
-        ),
-        RssSource(
-            name = "BBC Business",
-            url = "https://feeds.bbci.co.uk/news/business/rss.xml",
-            category = "Business",
-            fallbackResId = R.drawable.img_aba_commerce,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "Google News Nigeria Business",
-            url = "https://news.google.com/rss/search?q=Nigeria+economy+CBN+naira+markets+OR+banking&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Business",
-            fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 50
-        ),
-        // Technology (50+ target)
-        RssSource(
-            name = "Google News Tech Today",
-            url = "https://news.google.com/rss/search?q=technology+AI+apps+gadgets+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Technology",
-            fallbackResId = R.drawable.img_tech_office,
-            maxItems = 60
-        ),
-        RssSource(
-            name = "BBC Technology",
-            url = "https://feeds.bbci.co.uk/news/technology/rss.xml",
-            category = "Technology",
-            fallbackResId = R.drawable.img_tech_office,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "Google News Africa Tech",
-            url = "https://news.google.com/rss/search?q=Nigeria+OR+Africa+technology+startups+AI+fintech&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Technology",
-            fallbackResId = R.drawable.img_tech_office,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "The Verge Tech",
-            url = "https://www.theverge.com/rss/index.xml",
-            category = "Technology",
-            fallbackResId = R.drawable.img_tech_office,
-            maxItems = 40
-        ),
-        // Entertainment (Music, Afrobeats, Nollywood & Films — 50+ target)
-        RssSource(
-            name = "Google News Music & Film",
-            url = "https://news.google.com/rss/search?q=music+OR+movie+OR+film+OR+Afrobeats+when:3d&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Entertainment",
-            fallbackResId = R.drawable.img_afrobeats_stage,
-            maxItems = 60
-        ),
-        RssSource(
-            name = "Google News Nollywood & Cinema",
-            url = "https://news.google.com/rss/search?q=Nollywood+OR+celebrity+OR+cinema+OR+album&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Entertainment",
-            fallbackResId = R.drawable.img_cinema_reel,
-            maxItems = 55
-        ),
-        RssSource(
-            name = "BBC Entertainment",
-            url = "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
-            category = "Entertainment",
-            fallbackResId = R.drawable.img_cinema_reel,
-            maxItems = 45
-        ),
-        // Lifestyle (Health, Fashion, Travel, Food, Education — 50+ target)
-        RssSource(
-            name = "Google News Lifestyle Today",
-            url = "https://news.google.com/rss/search?q=lifestyle+health+fashion+travel+food+when:3d&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Lifestyle",
-            fallbackResId = R.drawable.img_market_textile,
-            maxItems = 60
-        ),
-        RssSource(
-            name = "BBC Health",
-            url = "https://feeds.bbci.co.uk/news/health/rss.xml",
-            category = "Lifestyle",
-            fallbackResId = R.drawable.img_clinic_modern,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "Google News Health & Education",
-            url = "https://news.google.com/rss/search?q=education+OR+university+OR+health+OR+nutrition+Africa&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Lifestyle",
-            fallbackResId = R.drawable.img_school_campus,
-            maxItems = 50
-        ),
-        // Sports (Football, NBA & Global — 50+ target)
-        RssSource(
-            name = "Google News Sports Today",
-            url = "https://news.google.com/rss/search?q=football+Premier+League+NBA+when:1d&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Sports",
-            fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 60
-        ),
-        RssSource(
-            name = "BBC Sport Football",
-            url = "https://feeds.bbci.co.uk/sport/football/rss.xml",
-            category = "Sports",
-            fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 45
-        ),
-        RssSource(
-            name = "BBC Sport Basketball",
-            url = "https://feeds.bbci.co.uk/sport/basketball/rss.xml",
-            category = "Sports",
-            fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 35
-        ),
-        RssSource(
-            name = "ESPN NBA News",
-            url = "https://www.espn.com/espn/rss/nba/news",
-            category = "Sports",
-            fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 35
-        ),
-        RssSource(
-            name = "Sky Sports Football",
-            url = "https://www.skysports.com/rss/12040",
-            category = "Sports",
-            fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 40
-        )
+        // Abia State (Real publisher photos!)
+        RssSource("Vanguard Abia", "https://www.vanguardngr.com/tag/abia-state/feed/", "Abia State", 30),
+        RssSource("Daily Post Abia", "https://dailypost.ng/tag/abia/feed/", "Abia State", 30),
+        RssSource("Daily Post Enyimba", "https://dailypost.ng/tag/enyimba/feed/", "Abia State", 25),
+
+        // Current Affairs — Nigeria, Africa & International
+        RssSource("Punch News", "https://punchng.com/feed/", "Current Affairs", 35),
+        RssSource("Punch Metro", "https://punchng.com/topics/metro-plus/feed/", "Current Affairs", 35),
+        RssSource("Vanguard News", "https://www.vanguardngr.com/feed/", "Current Affairs", 30),
+        RssSource("Daily Post Nigeria", "https://dailypost.ng/feed/", "Current Affairs", 30),
+        RssSource("Channels TV", "https://www.channelstv.com/feed/", "Current Affairs", 25),
+        RssSource("Premium Times", "https://www.premiumtimesng.com/feed", "Current Affairs", 25),
+        RssSource("BBC Africa", "https://feeds.bbci.co.uk/news/world/africa/rss.xml", "Current Affairs", 40),
+        RssSource("BBC World", "https://feeds.bbci.co.uk/news/world/rss.xml", "Current Affairs", 40),
+
+        // Business
+        RssSource("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "Business", 50),
+        RssSource("Punch Business", "https://punchng.com/topics/business/feed/", "Business", 35),
+        RssSource("Vanguard Business", "https://www.vanguardngr.com/category/business/feed/", "Business", 30),
+        RssSource("Daily Post Business", "https://dailypost.ng/business/feed/", "Business", 30),
+        RssSource("Premium Times Business", "https://www.premiumtimesng.com/category/business/feed", "Business", 25),
+
+        // Technology
+        RssSource("BBC Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "Technology", 35),
+        RssSource("Punch Tech", "https://punchng.com/topics/technology/feed/", "Technology", 35),
+        RssSource("Vanguard Tech", "https://www.vanguardngr.com/category/technology/feed/", "Technology", 30),
+        RssSource("TechCabal", "https://techcabal.com/feed/", "Technology", 20),
+        RssSource("The Verge", "https://www.theverge.com/rss/index.xml", "Technology", 20),
+
+        // Entertainment (Afrobeats, Nollywood, Cinema, Celebrity)
+        RssSource("BellaNaija", "https://www.bellanaija.com/feed/", "Entertainment", 50),
+        RssSource("Punch Entertainment", "https://punchng.com/topics/entertainment/feed/", "Entertainment", 35),
+        RssSource("Vanguard Entertainment", "https://www.vanguardngr.com/category/entertainment/feed/", "Entertainment", 30),
+        RssSource("Daily Post Entertainment", "https://dailypost.ng/entertainment/feed/", "Entertainment", 30),
+        RssSource("Premium Times Entertainment", "https://www.premiumtimesng.com/category/entertainment/feed", "Entertainment", 25),
+        RssSource("BBC Entertainment", "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", "Entertainment", 35),
+
+        // Lifestyle (Health, Wellness, Fashion, Culture)
+        RssSource("BBC Health", "https://feeds.bbci.co.uk/news/health/rss.xml", "Lifestyle", 57),
+        RssSource("Daily Post Health", "https://dailypost.ng/health/feed/", "Lifestyle", 25),
+
+        // Sports (NPFL, Premier League, Transfers, Football, Basketball)
+        RssSource("BBC Sport Football", "https://feeds.bbci.co.uk/sport/football/rss.xml", "Sports", 57),
+        RssSource("BBC Sport Basketball", "https://feeds.bbci.co.uk/sport/basketball/rss.xml", "Sports", 25),
+        RssSource("Sky Sports Football", "https://www.skysports.com/rss/12040", "Sports", 30),
+        RssSource("Punch Sports", "https://punchng.com/topics/sports/feed/", "Sports", 35),
+        RssSource("Vanguard Sports", "https://www.vanguardngr.com/category/sports/feed/", "Sports", 30),
+        RssSource("Vanguard NPFL", "https://www.vanguardngr.com/tag/npfl/feed/", "Sports", 25),
+        RssSource("Daily Post NPFL", "https://dailypost.ng/tag/npfl/feed/", "Sports", 25),
+        RssSource("Daily Post Transfers", "https://dailypost.ng/tag/transfer/feed/", "Sports", 25),
+        RssSource("Premium Times Sports", "https://www.premiumtimesng.com/category/sports/feed", "Sports", 25)
     )
 
-    private fun baseEditorialArchive(): List<NewsroomArticle> {
-        val enrichedCurated = BrandCatalog.editorialNewsUpdates.map { art ->
-            art.copy(
-                imageSource = art.imageSource.ifBlank { art.sourceName.ifBlank { "Viki’s Media Archive" } },
-                imageCredit = art.imageCredit.ifBlank {
-                    when {
-                        !art.imageUrl.isNullOrBlank() && art.imageUrl.contains("wikimedia", true) ->
-                            "Photo: Wikimedia Commons (Editorial reference)"
-                        art.sourceName.isNotBlank() -> "Photo: ${art.sourceName} / Desk Archive"
-                        else -> "Photo: Viki’s Media House Archive"
-                    }
-                },
-                authorName = art.authorName.ifBlank { "Viki’s News Desk" },
-                authorRole = art.authorRole.ifBlank { "Reported News" },
-                kind = if (art.isEditorialPreview) ArticleKind.REPORTED_NEWS else art.kind
-            )
-        }
-        return EditorialArticlesCatalog.originalEditorials + enrichedCurated
+    private fun realImageEditorialArchive(): List<NewsroomArticle> {
+        return BrandCatalog.editorialNewsUpdates
+            .filter { isSafeHttpUrl(it.imageUrl) }
+            .map { art ->
+                art.copy(
+                    imageSource = art.imageSource.ifBlank { art.sourceName.ifBlank { "Press Source" } },
+                    imageCredit = art.imageCredit.ifBlank {
+                        when {
+                            art.imageUrl?.contains("wikimedia", true) == true -> "Photo: Wikimedia Commons"
+                            art.sourceName.isNotBlank() -> "Photo: ${art.sourceName}"
+                            else -> "Photo: Press Source"
+                        }
+                    },
+                    authorName = art.authorName.ifBlank { art.sourceName.ifBlank { "Viki’s Newsroom" } },
+                    authorRole = art.authorRole.ifBlank { "Reported News" },
+                    kind = ArticleKind.REPORTED_NEWS
+                )
+            }
     }
 
     suspend fun loadCached(): CachedNewsResult = withContext(Dispatchers.IO) {
-        val archive = baseEditorialArchive()
+        val archive = realImageEditorialArchive()
         if (!cacheFile.exists()) {
-            return@withContext CachedNewsResult(
-                articles = archive,
-                lastUpdatedMs = 0L,
-                realStoryCount = archive.size
-            )
+            return@withContext CachedNewsResult(archive, 0L, archive.size)
         }
         try {
             val root = JSONObject(cacheFile.readText())
@@ -286,7 +141,8 @@ class LiveNewsRepository(
                 if (obj.optBoolean("isDemoSlot", false)) continue
                 val title = obj.optString("title").trim()
                 val sourceUrl = obj.optString("sourceUrl").trim()
-                if (title.isEmpty() || !isSafeHttpUrl(sourceUrl)) continue
+                val imgUrl = obj.optString("imageUrl").trim().takeIf { isValidNewsPhotoUrl(it) }
+                if (title.isEmpty() || !isSafeHttpUrl(sourceUrl) || imgUrl == null) continue
                 val category = obj.optString("category", "Current Affairs")
                 val epochMs = obj.optLong("publishedEpochMs", 0L)
                 val sourceName = obj.optString("sourceName")
@@ -303,16 +159,16 @@ class LiveNewsRepository(
                         category = category,
                         sourceName = sourceName,
                         sourceUrl = sourceUrl,
-                        imageResId = smartDrawableForStory(category, title, sourceName),
-                        imageUrl = obj.optString("imageUrl").takeIf { isSafeHttpUrl(it) },
+                        imageResId = null,
+                        imageUrl = imgUrl,
                         imageIsLogo = obj.optBoolean("imageIsLogo", false),
                         imageSource = obj.optString("imageSource", sourceName),
-                        imageCredit = obj.optString("imageCredit", if (sourceName.isNotBlank()) "Photo: $sourceName" else "Photo: Viki’s Media Archive"),
+                        imageCredit = obj.optString("imageCredit", "Photo: ${sourceName.ifBlank { "Publisher" }}"),
                         authorName = obj.optString("authorName", sourceName.ifBlank { "Staff Reporter" }),
                         authorRole = obj.optString("authorRole", kind.label),
-                        publishedLabel = obj.optString("publishedLabel"),
+                        publishedLabel = formatRelativeDate(epochMs),
                         publishedEpochMs = epochMs,
-                        readTime = obj.optString("readTime"),
+                        readTime = obj.optString("readTime", "3 min read"),
                         isLiveFetched = obj.optBoolean("isLiveFetched", true),
                         kind = kind,
                         isDemoSlot = false
@@ -327,16 +183,20 @@ class LiveNewsRepository(
     }
 
     suspend fun syncLatestNews(): CachedNewsResult = withContext(Dispatchers.IO) {
-        val archive = baseEditorialArchive()
+        val archive = realImageEditorialArchive()
         val fetched = coroutineScope {
-            val rssJobs = rssSources.map { src ->
-                async { fetchRssSource(src) }
-            }
+            val rssJobs = rssSources.map { src -> async { fetchRssSource(src) } }
+            val espnSoccer = async { fetchEspnJsonNews("https://site.api.espn.com/apis/site/v2/sports/soccer/all/news?limit=35", "ESPN Football", "Sports") }
+            val espnEpl = async { fetchEspnJsonNews("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news?limit=25", "ESPN Premier League", "Sports") }
+            val espnNba = async { fetchEspnJsonNews("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/news?limit=30", "ESPN NBA", "Sports") }
             val siteJob = async { fetchOptionalPublicJson() }
             val newsApiJob = async { fetchOptionalNewsApi() }
 
             val combined = mutableListOf<NewsroomArticle>()
             rssJobs.awaitAll().forEach { combined.addAll(it) }
+            combined.addAll(espnSoccer.await())
+            combined.addAll(espnEpl.await())
+            combined.addAll(espnNba.await())
             combined.addAll(siteJob.await())
             combined.addAll(newsApiJob.await())
             combined
@@ -349,11 +209,61 @@ class LiveNewsRepository(
             CachedNewsResult(mergedReal, nowMs, mergedReal.size)
         } else {
             val existing = loadCached()
-            if (existing.lastUpdatedMs > 0L) {
-                existing
-            } else {
-                CachedNewsResult(archive, 0L, archive.size)
+            if (existing.lastUpdatedMs > 0L) existing else CachedNewsResult(archive, 0L, archive.size)
+        }
+    }
+
+    private fun fetchEspnJsonNews(url: String, sourceName: String, category: String): List<NewsroomArticle> {
+        return try {
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("articles") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val title = o.optString("headline").trim()
+                        val desc = stripHtml(o.optString("description")).trim()
+                        val imgUrl = o.optJSONArray("images")?.optJSONObject(0)?.optString("url")
+                            ?.takeIf { isValidNewsPhotoUrl(it) } ?: continue
+                        val link = o.optJSONObject("links")?.optJSONObject("web")?.optString("href")
+                            ?.takeIf { isSafeHttpUrl(it) } ?: BrandCatalog.PUBLIC_SITE_URL
+                        val pubMs = parseDateToEpoch(o.optString("published"))
+                        if (title.isBlank()) continue
+                        add(
+                            NewsroomArticle(
+                                id = "espn_news_${o.optString("id", stableId(link, title))}",
+                                title = title,
+                                summary = desc.ifBlank { "Latest update from $sourceName." },
+                                fullBody = buildString {
+                                    if (desc.isNotBlank()) append(desc).append("\n\n")
+                                    append("Read the complete report via $sourceName.\n\nCredit: $sourceName")
+                                },
+                                category = category,
+                                sourceName = sourceName,
+                                sourceUrl = link,
+                                imageResId = null,
+                                imageUrl = imgUrl,
+                                imageSource = sourceName,
+                                imageCredit = "Photo: $sourceName",
+                                authorName = o.optString("byline").ifBlank { sourceName },
+                                authorRole = "Reported News",
+                                publishedLabel = formatRelativeDate(pubMs),
+                                publishedEpochMs = pubMs,
+                                readTime = "3 min read",
+                                isLiveFetched = true,
+                                kind = ArticleKind.REPORTED_NEWS
+                            )
+                        )
+                    }
+                }
             }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -385,24 +295,19 @@ class LiveNewsRepository(
             client.newCall(req).execute().use { resp ->
                 val ct = resp.header("Content-Type").orEmpty()
                 val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful || !ct.contains("json", true) || body.isBlank()) {
-                    return emptyList()
-                }
-                val arr = if (body.trimStart().startsWith("[")) {
-                    JSONArray(body)
-                } else {
-                    JSONObject(body).optJSONArray("articles") ?: JSONArray()
-                }
+                if (!resp.isSuccessful || !ct.contains("json", true) || body.isBlank()) return emptyList()
+                val arr = if (body.trimStart().startsWith("[")) JSONArray(body)
+                else JSONObject(body).optJSONArray("articles") ?: JSONArray()
                 buildList {
-                    for (i in 0 until arr.length().coerceAtMost(40)) {
+                    for (i in 0 until arr.length().coerceAtMost(50)) {
                         val obj = arr.optJSONObject(i) ?: continue
                         val title = obj.optString("title").trim()
                         val url = obj.optString("url", BrandCatalog.PUBLIC_SITE_URL).trim()
+                        val imgUrl = obj.optString("imageUrl").takeIf { isValidNewsPhotoUrl(it) } ?: continue
                         if (title.isEmpty() || !isSafeHttpUrl(url)) continue
                         val category = obj.optString("category", "Abia State").trim().ifEmpty { "Abia State" }
                         val summary = stripHtml(obj.optString("summary", obj.optString("excerpt", "")))
                         val pubMs = parseDateToEpoch(obj.optString("publishedAt", obj.optString("pubDate", "")))
-                        val imgUrl = obj.optString("imageUrl").takeIf { isSafeHttpUrl(it) }
                         val isEditorial = obj.optBoolean("isEditorial", false)
                         add(
                             NewsroomArticle(
@@ -413,10 +318,10 @@ class LiveNewsRepository(
                                 category = category,
                                 sourceName = "Viki’s Media House",
                                 sourceUrl = url,
-                                imageResId = fallbackDrawableForCategory(category),
+                                imageResId = null,
                                 imageUrl = imgUrl,
                                 imageSource = "Viki’s Media House",
-                                imageCredit = if (imgUrl != null) "Photo: Viki’s Media House" else "Photo: Viki’s Media Archive",
+                                imageCredit = "Photo: Viki’s Media House",
                                 authorName = obj.optString("author", "Viki’s Newsroom"),
                                 authorRole = if (isEditorial) "Editorial" else "Reported News",
                                 publishedLabel = formatRelativeDate(pubMs),
@@ -444,30 +349,25 @@ class LiveNewsRepository(
                 .appendPath("v2")
                 .appendPath("top-headlines")
                 .appendQueryParameter("country", "ng")
-                .appendQueryParameter("pageSize", "30")
+                .appendQueryParameter("pageSize", "40")
                 .appendQueryParameter("apiKey", key)
                 .build()
                 .toString()
-            val req = Request.Builder()
-                .url(apiUrl)
-                .header("User-Agent", USER_AGENT)
-                .build()
+            val req = Request.Builder().url(apiUrl).header("User-Agent", USER_AGENT).build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return emptyList()
-                val raw = resp.body?.string().orEmpty()
-                val arr = JSONObject(raw).optJSONArray("articles") ?: return emptyList()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("articles") ?: return emptyList()
                 buildList {
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
                         val title = obj.optString("title").trim()
                         val url = obj.optString("url").trim()
+                        val imgUrl = obj.optString("urlToImage").takeIf { isValidNewsPhotoUrl(it) } ?: continue
                         if (title.isEmpty() || title == "[Removed]" || !isSafeHttpUrl(url)) continue
-                        val sourceObj = obj.optJSONObject("source")
-                        val srcName = sourceObj?.optString("name")?.takeIf { it.isNotBlank() } ?: "NewsAPI"
+                        val srcName = obj.optJSONObject("source")?.optString("name")?.takeIf { it.isNotBlank() } ?: "NewsAPI"
                         val author = obj.optString("author").takeIf { it.isNotBlank() && it != "null" } ?: srcName
                         val desc = stripHtml(obj.optString("description", ""))
                         val pubMs = parseDateToEpoch(obj.optString("publishedAt", ""))
-                        val imgUrl = obj.optString("urlToImage").takeIf { isSafeHttpUrl(it) }
                         add(
                             NewsroomArticle(
                                 id = stableId(url, title),
@@ -475,16 +375,15 @@ class LiveNewsRepository(
                                 summary = desc,
                                 fullBody = buildString {
                                     if (desc.isNotBlank()) append(desc).append("\n\n")
-                                    append("Read the complete report from $srcName using the Original Source button below.\n\n")
-                                    append("Credit: $srcName")
+                                    append("Read the complete report from $srcName below.\n\nCredit: $srcName")
                                 },
                                 category = "Current Affairs",
                                 sourceName = srcName,
                                 sourceUrl = url,
-                                imageResId = R.drawable.img_lagos_skyline,
+                                imageResId = null,
                                 imageUrl = imgUrl,
                                 imageSource = srcName,
-                                imageCredit = if (imgUrl != null) "Photo: $srcName" else "Illustrative Desk Image • Viki’s Media Archive",
+                                imageCredit = "Photo: $srcName",
                                 authorName = author,
                                 authorRole = "Reported News",
                                 publishedLabel = formatRelativeDate(pubMs),
@@ -513,6 +412,7 @@ class LiveNewsRepository(
         var link = ""
         var guid = ""
         var desc = ""
+        var rawContent = ""
         var pubDate = ""
         var author = ""
         var imageUrl: String? = null
@@ -526,30 +426,25 @@ class LiveNewsRepository(
                     currentTag = parser.name.orEmpty().lowercase(Locale.US)
                     if (currentTag == "item" || currentTag == "entry") {
                         inItem = true
-                        title = ""
-                        link = ""
-                        guid = ""
-                        desc = ""
-                        pubDate = ""
-                        author = ""
-                        imageUrl = null
-                        itemSourceName = source.name
+                        title = ""; link = ""; guid = ""; desc = ""; rawContent = ""
+                        pubDate = ""; author = ""; imageUrl = null; itemSourceName = source.name
                     } else if (inItem) {
                         when (currentTag) {
                             "media:thumbnail", "media:content", "enclosure" -> {
                                 val candidate = parser.getAttributeValue(null, "url").orEmpty()
                                 val typeAttr = parser.getAttributeValue(null, "type").orEmpty()
-                                if (imageUrl == null && isSafeHttpUrl(candidate) &&
-                                    (currentTag != "enclosure" || typeAttr.startsWith("image/"))
+                                if (isValidNewsPhotoUrl(candidate) &&
+                                    (currentTag != "enclosure" || typeAttr.isEmpty() || typeAttr.startsWith("image/"))
                                 ) {
-                                    imageUrl = candidate
+                                    // Prefer larger images over tiny thumbnails
+                                    if (imageUrl == null || currentTag == "media:content") {
+                                        imageUrl = candidate
+                                    }
                                 }
                             }
                             "link" -> {
                                 val href = parser.getAttributeValue(null, "href").orEmpty()
-                                if (href.isNotBlank() && isSafeHttpUrl(href)) {
-                                    link = href
-                                }
+                                if (href.isNotBlank() && isSafeHttpUrl(href)) link = href
                             }
                         }
                     }
@@ -561,7 +456,8 @@ class LiveNewsRepository(
                             "title" -> title += txt
                             "link" -> if (link.isBlank()) link = txt.trim()
                             "guid", "id" -> if (guid.isBlank()) guid = txt.trim()
-                            "description", "summary", "content:encoded" -> if (desc.length < 1500) desc += txt
+                            "description", "summary" -> if (desc.length < 2500) desc += txt
+                            "content:encoded", "content" -> if (rawContent.length < 4000) rawContent += txt
                             "pubdate", "published", "updated" -> if (pubDate.isBlank()) pubDate = txt.trim()
                             "dc:creator", "author", "name" -> if (author.isBlank() && txt.isNotBlank()) author = txt.trim()
                             "source" -> if (txt.isNotBlank()) itemSourceName = txt.trim()
@@ -573,26 +469,20 @@ class LiveNewsRepository(
                     if ((tag == "item" || tag == "entry") && inItem) {
                         val cleanTitle = stripHtml(title).replace(Regex("\\s+-\\s+${Regex.escape(itemSourceName)}$"), "").trim()
                         val cleanLink = link.trim().ifBlank { guid.trim() }
-                        if (cleanTitle.isNotBlank() && isSafeHttpUrl(cleanLink)) {
-                            if (imageUrl == null) {
-                                imageUrl = extractFirstImageUrl(desc)
-                            }
-                            val cleanedImg = imageUrl?.takeUnless {
-                                val lower = it.lowercase(Locale.US)
-                                lower.contains("logo") || lower.contains("icon") || lower.contains("1x1")
-                            }
-                            val plainDesc = stripHtml(desc)
+                        val candidateImg = imageUrl
+                            ?: extractFirstImageUrl(desc)
+                            ?: extractFirstImageUrl(rawContent)
+                        val verifiedImg = candidateImg?.takeIf { isValidNewsPhotoUrl(it) }
+
+                        // STRICT: Skip any story that lacks a real verified photograph
+                        if (cleanTitle.isNotBlank() && isSafeHttpUrl(cleanLink) && verifiedImg != null) {
+                            val plainDesc = stripHtml(desc.ifBlank { rawContent })
                                 .replace(Regex("\\s+"), " ")
-                                .take(420)
+                                .take(440)
                                 .trim()
                             val epochMs = parseDateToEpoch(pubDate)
                             val displaySource = itemSourceName.ifBlank { source.name }
                             val cleanAuthor = stripHtml(author).take(80).ifBlank { displaySource }
-                            val imgCreditText = if (cleanedImg != null) {
-                                "Photo: $displaySource"
-                            } else {
-                                "Illustrative Desk Image • Viki’s Media Archive"
-                            }
                             val lowerTitle = cleanTitle.lowercase(Locale.US)
                             val detectedKind = when {
                                 lowerTitle.startsWith("opinion:") || lowerTitle.startsWith("comment:") -> ArticleKind.OPINION
@@ -610,15 +500,15 @@ class LiveNewsRepository(
                                 NewsroomArticle(
                                     id = stableId(cleanLink, cleanTitle),
                                     title = cleanTitle,
-                                    summary = plainDesc.ifBlank { "Latest ${source.category.lowercase(Locale.US)} update from $displaySource." },
+                                    summary = plainDesc.ifBlank { "Latest ${source.category.lowercase(Locale.US)} report from $displaySource." },
                                     fullBody = body,
                                     category = source.category,
                                     sourceName = displaySource,
                                     sourceUrl = cleanLink,
-                                    imageResId = smartDrawableForStory(source.category, cleanTitle, displaySource),
-                                    imageUrl = cleanedImg,
-                                    imageSource = if (cleanedImg != null) displaySource else "Viki’s Media Archive",
-                                    imageCredit = imgCreditText,
+                                    imageResId = null,
+                                    imageUrl = upgradeBbcOrThumbUrl(verifiedImg),
+                                    imageSource = displaySource,
+                                    imageCredit = "Photo: $displaySource",
                                     authorName = cleanAuthor,
                                     authorRole = detectedKind.label,
                                     publishedLabel = formatRelativeDate(epochMs),
@@ -643,6 +533,7 @@ class LiveNewsRepository(
         try {
             val arr = JSONArray()
             articles.take(MAX_CACHED_ARTICLES).forEach { art ->
+                if (!isValidNewsPhotoUrl(art.imageUrl)) return@forEach
                 arr.put(
                     JSONObject().apply {
                         put("id", art.id)
@@ -652,7 +543,7 @@ class LiveNewsRepository(
                         put("category", art.category)
                         put("sourceName", art.sourceName)
                         put("sourceUrl", art.sourceUrl)
-                        put("imageUrl", art.imageUrl ?: "")
+                        put("imageUrl", art.imageUrl)
                         put("imageIsLogo", art.imageIsLogo)
                         put("imageSource", art.imageSource)
                         put("imageCredit", art.imageCredit)
@@ -663,24 +554,24 @@ class LiveNewsRepository(
                         put("readTime", art.readTime)
                         put("isLiveFetched", art.isLiveFetched)
                         put("kind", art.kind.name)
-                        put("isDemoSlot", art.isDemoSlot)
+                        put("isDemoSlot", false)
                     }
                 )
             }
-            val root = JSONObject().apply {
-                put("lastUpdatedMs", timestampMs)
-                put("articles", arr)
-            }
-            cacheFile.writeText(root.toString())
+            cacheFile.writeText(
+                JSONObject().apply {
+                    put("lastUpdatedMs", timestampMs)
+                    put("articles", arr)
+                }.toString()
+            )
         } catch (_: Exception) {
-            // Keep app running even if disk write fails
         }
     }
 
     companion object {
-        private const val CACHE_FILENAME = "news_cache.json"
-        private const val MAX_CACHED_ARTICLES = 800
-        private const val USER_AGENT = "VikisMediaHouseApp/5.0 (https://vikis-media-house-2cf.pages.dev)"
+        private const val CACHE_FILENAME = "news_cache_v3_real_photos.json"
+        private const val MAX_CACHED_ARTICLES = 900
+        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
         fun mergeDeduplicateAndSort(
             primary: List<NewsroomArticle>,
@@ -693,34 +584,29 @@ class LiveNewsRepository(
             val out = ArrayList<NewsroomArticle>(primary.size + fallbackArchive.size)
 
             fun tryAdd(article: NewsroomArticle) {
-                if (article.isDemoSlot) return
+                if (article.isDemoSlot || article.kind == ArticleKind.DEMO_SLOT) return
+                val realImg = article.imageUrl?.takeIf { isValidNewsPhotoUrl(it) } ?: return
                 val normUrl = article.sourceUrl.trim().lowercase(Locale.US).substringBefore("?")
                 val normTitle = article.title.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ")
+                val normImg = realImg.lowercase(Locale.US).substringBefore("?")
+
                 if (seenIds.contains(article.id)) return
                 if (normUrl.isNotBlank() && article.isLiveFetched && seenUrls.contains(normUrl)) return
                 if (normTitle.length > 18 && seenTitles.contains(normTitle)) return
+                // Deduplicate identical images so no two news cards show the exact same photo
+                if (!seenImages.add(normImg)) return
+
                 seenIds.add(article.id)
                 if (normUrl.isNotBlank() && article.isLiveFetched) seenUrls.add(normUrl)
                 if (normTitle.length > 18) seenTitles.add(normTitle)
 
-                val candidateImg = article.imageUrl?.takeIf { isSafeHttpUrl(it) }
-                val normImg = candidateImg?.lowercase(Locale.US)?.substringBefore("?")
-                val finalImgUrl = if (normImg != null && seenImages.add(normImg)) {
-                    candidateImg
-                } else {
-                    null
-                }
-                val smartRes = smartDrawableForStory(article.category, article.title, article.sourceName, out.size)
-                val finalCredit = if (finalImgUrl != null) {
-                    article.imageCredit.ifBlank { "Photo: ${article.sourceName.ifBlank { "Press Source" }}" }
-                } else {
-                    "Related Desk Image • Viki’s Media Archive"
-                }
                 out.add(
                     article.copy(
-                        imageUrl = finalImgUrl,
-                        imageResId = smartRes,
-                        imageCredit = finalCredit
+                        imageUrl = realImg,
+                        imageResId = null,
+                        imageCredit = article.imageCredit.ifBlank {
+                            "Photo: ${article.sourceName.ifBlank { "Publisher" }}"
+                        }
                     )
                 )
             }
@@ -729,10 +615,30 @@ class LiveNewsRepository(
             fallbackArchive.forEach(::tryAdd)
 
             return out.sortedWith(
-                compareByDescending<NewsroomArticle> { it.kind == ArticleKind.EDITORIAL || it.kind == ArticleKind.OPINION }
-                    .thenByDescending { it.publishedEpochMs }
+                compareByDescending<NewsroomArticle> { it.publishedEpochMs }
                     .thenByDescending { it.isLiveFetched }
             )
+        }
+
+        fun isValidNewsPhotoUrl(url: String?): Boolean {
+            if (!isSafeHttpUrl(url)) return false
+            val lower = url!!.trim().lowercase(Locale.US)
+            return !lower.contains("1x1") &&
+                !lower.contains("pixel") &&
+                !lower.contains("avatar") &&
+                !lower.contains("favicon") &&
+                !lower.contains("sprite") &&
+                !lower.contains("emoji") &&
+                !lower.endsWith(".svg") &&
+                !lower.contains("default-share") &&
+                !lower.contains("placeholder")
+        }
+
+        private fun upgradeBbcOrThumbUrl(url: String): String {
+            return if (url.contains("ichef.bbci.co.uk", true)) {
+                url.replace(Regex("/standard/\\d+/"), "/standard/640/")
+                    .replace(Regex("/ace/standard/\\d+/"), "/ace/standard/640/")
+            } else url
         }
 
         fun isSafeHttpUrl(url: String?): Boolean {
@@ -755,7 +661,7 @@ class LiveNewsRepository(
         private fun extractFirstImageUrl(html: String): String? {
             val match = Regex("""<img[^>]+src=["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE)
                 .find(html)
-            return match?.groupValues?.getOrNull(1)?.takeIf { isSafeHttpUrl(it) }
+            return match?.groupValues?.getOrNull(1)?.takeIf { isValidNewsPhotoUrl(it) }
         }
 
         private fun parseDateToEpoch(raw: String): Long {
@@ -770,9 +676,7 @@ class LiveNewsRepository(
             for (pattern in formats) {
                 try {
                     val sdf = SimpleDateFormat(pattern, Locale.US)
-                    if (pattern.endsWith("'Z'")) {
-                        sdf.timeZone = TimeZone.getTimeZone("UTC")
-                    }
+                    if (pattern.endsWith("'Z'")) sdf.timeZone = TimeZone.getTimeZone("UTC")
                     val parsed = sdf.parse(raw.trim())
                     if (parsed != null) return parsed.time
                 } catch (_: Exception) {
@@ -794,8 +698,7 @@ class LiveNewsRepository(
 
         fun formatTimestampShort(epochMs: Long): String {
             if (epochMs <= 0L) return "Not synced yet"
-            val fmt = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
-            return fmt.format(Date(epochMs))
+            return SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(epochMs))
         }
 
         fun smartDrawableForStory(
@@ -804,59 +707,15 @@ class LiveNewsRepository(
             sourceName: String = "",
             salt: Int = 0
         ): Int {
-            val text = "$title $sourceName".lowercase(Locale.US)
-            return when {
-                text.containsAny("court", "judge", "tribunal", "supreme", "senate", "law", "police", "efcc", "arrest", "verdict") ->
-                    R.drawable.img_court_building
-                text.containsAny("power", "grid", "solar", "electricity", "oil", "gas", "petrol", "fuel", "refinery", "energy") ->
-                    R.drawable.img_energy_grid
-                text.containsAny("health", "hospital", "clinic", "doctor", "disease", "vaccine", "medical", "cancer", "nhs") ->
-                    R.drawable.img_clinic_modern
-                text.containsAny("school", "university", "student", "education", "exam", "jamb", "waec", "campus", "teacher") ->
-                    R.drawable.img_school_campus
-                text.containsAny("road", "bridge", "highway", "construction", "contract", "housing", "infrastructure") ->
-                    R.drawable.img_road_construction
-                text.containsAny("airport", "flight", "airline", "rail", "train", "port", "shipping", "transit", "bus") ->
-                    R.drawable.img_transit_hub
-                text.containsAny("farm", "agric", "cassava", "rice", "harvest", "food", "grain", "cocoa", "maize") ->
-                    R.drawable.img_farming_harvest
-                text.containsAny("climate", "flood", "rain", "weather", "drought", "environment", "carbon") ->
-                    R.drawable.img_climate_earth
-                text.containsAny("concert", "tour", "festival", "crowd", "ticket", "arena show") ->
-                    R.drawable.img_concert_crowd
-                text.containsAny("afrobeats", "album", "song", "grammy", "wizkid", "burna", "davido", "music", "singer") ->
-                    R.drawable.img_afrobeats_stage
-                text.containsAny("award", "red carpet", "oscar", "gala", "fashion", "premiere") ->
-                    R.drawable.img_red_carpet
-                text.containsAny("movie", "film", "nollywood", "cinema", "netflix", "series", "actor", "director") ->
-                    if (salt % 2 == 0) R.drawable.img_film_set else R.drawable.img_cinema_reel
-                text.containsAny("football", "soccer", "premier league", "arsenal", "chelsea", "madrid", "barca", "goal", "nba", "transfer", "coach", "striker", "match", "league", "super eagles", "npfl", "afcon") ->
-                    R.drawable.img_sports_arena
-                text.containsAny("abia", "umuahia", "aba", "ariaria", "otti") ->
-                    if (salt % 2 == 0) R.drawable.img_abia_newsroom else R.drawable.img_aba_commerce
-                text.containsAny("lagos", "abuja", "cbn", "naira", "bank", "inflation", "tax") ->
-                    R.drawable.img_lagos_skyline
-                text.containsAny("summit", "un ", "treaty", "g20", "diplomat", "president", "election", "trump", "europe", "china", "russia", "ukraine", "middle east") ->
-                    R.drawable.img_world_summit
-                else -> {
-                    val pool = when (EditorialArticlesCatalog.mapToBeatCategory(category)) {
-                        "Business" -> listOf(R.drawable.img_aba_commerce, R.drawable.img_lagos_skyline, R.drawable.img_market_textile, R.drawable.img_energy_grid)
-                        "Technology" -> listOf(R.drawable.img_tech_office, R.drawable.img_hero_studio, R.drawable.img_transit_hub)
-                        "Entertainment" -> listOf(R.drawable.img_afrobeats_stage, R.drawable.img_cinema_reel, R.drawable.img_concert_crowd, R.drawable.img_film_set, R.drawable.img_red_carpet)
-                        "Lifestyle" -> listOf(R.drawable.img_market_textile, R.drawable.img_clinic_modern, R.drawable.img_school_campus, R.drawable.img_farming_harvest)
-                        "Sports" -> listOf(R.drawable.img_sports_arena)
-                        else -> if (category.equals("Abia State", ignoreCase = true)) {
-                            listOf(R.drawable.img_abia_newsroom, R.drawable.img_aba_commerce, R.drawable.img_road_construction)
-                        } else {
-                            listOf(R.drawable.img_news_desk, R.drawable.img_world_summit, R.drawable.img_lagos_skyline, R.drawable.img_court_building)
-                        }
-                    }
-                    pool[kotlin.math.abs(salt) % pool.size]
-                }
+            // Kept solely for legacy callers outside Newsroom (e.g. non-news channels).
+            return when (EditorialArticlesCatalog.mapToBeatCategory(category)) {
+                "Sports" -> R.drawable.img_sports_arena
+                "Entertainment" -> R.drawable.img_afrobeats_stage
+                "Technology" -> R.drawable.img_tech_office
+                "Business" -> R.drawable.img_aba_commerce
+                else -> R.drawable.img_abia_newsroom
             }
         }
-
-        private fun String.containsAny(vararg keywords: String): Boolean = keywords.any { this.contains(it) }
 
         fun fallbackDrawableForCategory(category: String): Int = smartDrawableForStory(category, "", "", 0)
     }

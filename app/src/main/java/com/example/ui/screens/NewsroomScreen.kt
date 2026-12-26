@@ -132,8 +132,11 @@ fun NewsroomScreen(
     val isRefreshing = (newsroomState as? NewsroomFeedState.Loaded)?.isRefreshing == true
 
     val allArticles = remember(rawArticles) {
-        if (rawArticles.isNotEmpty()) rawArticles.filterNot { it.isDemoSlot || it.kind == ArticleKind.DEMO_SLOT }
-        else EditorialArticlesCatalog.originalEditorials
+        rawArticles.filter {
+            !it.isDemoSlot &&
+                it.kind != ArticleKind.DEMO_SLOT &&
+                LiveNewsRepository.isValidNewsPhotoUrl(it.imageUrl)
+        }
     }
     val editorialCount = remember(allArticles) {
         allArticles.count { it.kind == ArticleKind.EDITORIAL || it.kind == ArticleKind.OPINION }
@@ -255,7 +258,7 @@ fun NewsroomScreen(
                 }
 
                 if (newsroomState is NewsroomFeedState.Loading && rawArticles.isEmpty()) {
-                    item { LoadingStateCard("Syncing live stories across 6 beats...") }
+                    item { LoadingStateCard("Syncing verified photo stories from Abia, Nigeria & World media...") }
                 }
 
                 // Beat & Editorial Tabs
@@ -535,10 +538,10 @@ private fun EditorialStoryCard(
         )
     ) {
         Column {
-            // Pure photo — zero overlay labels stamped onto images
+            // Pure verified publisher photograph — zero overlay labels, zero illustrative placeholders
             SmartEditorialImage(
                 imageUrl = article.imageUrl,
-                fallbackResId = article.imageResId ?: R.drawable.img_abia_newsroom,
+                fallbackResId = null,
                 contentDescription = article.title,
                 isLogo = article.imageIsLogo,
                 modifier = Modifier

@@ -80,6 +80,7 @@ import com.example.data.FollowTargetType
 import com.example.data.LeagueLeadersState
 import com.example.data.LeagueStandingRow
 import com.example.data.LeagueTableState
+import com.example.data.LeagueTeamSummary
 import com.example.data.LiveNewsRepository
 import com.example.data.MatchDetailSummary
 import com.example.data.MatchStatus
@@ -123,9 +124,17 @@ fun SportyTvScreen(
     matchSummaryState: MatchDetailSummary?,
     clubProfileState: ClubProfileState?,
     transferNewsState: TransferNewsState,
+    npflTableState: LeagueTableState?,
+    npflTeams: List<LeagueTeamSummary>,
+    npflNewsState: TransferNewsState,
+    nbaTableState: LeagueTableState?,
+    nbaTeams: List<LeagueTeamSummary>,
+    nbaNewsState: TransferNewsState,
     follows: List<UserFollow>,
     onRefresh: () -> Unit,
     onRefreshTransfers: () -> Unit,
+    onRefreshNpfl: () -> Unit,
+    onRefreshNba: () -> Unit,
     onLoadTable: (CompetitionInfo) -> Unit,
     onLoadLeaders: (CompetitionInfo) -> Unit,
     onLoadMatchSummary: (SportyMatchItem) -> Unit,
@@ -143,7 +152,7 @@ fun SportyTvScreen(
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // 0=Matches, 1=Transfers, 2=Tables, 3=Leaders, 4=Competitions, 5=Following
+    // 0=Matches, 1=NPFL, 2=NBA, 3=Tables, 4=Stats, 5=Transfers, 6=Leagues, 7=Following
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSportFilter by remember { mutableStateOf<SportKind?>(null) }
     var selectedStatusFilter by remember { mutableStateOf(SportsStatusFilter.ALL) }
@@ -158,12 +167,12 @@ fun SportyTvScreen(
     var fullscreenVideo by remember { mutableStateOf<VideoSource?>(null) }
 
     LaunchedEffect(selectedTab, selectedTableComp.code) {
-        if (selectedTab == 2) {
+        if (selectedTab == 3) {
             onLoadTable(selectedTableComp)
         }
     }
     LaunchedEffect(selectedTab, selectedLeadersComp.code) {
-        if (selectedTab == 3) {
+        if (selectedTab == 4) {
             onLoadLeaders(selectedLeadersComp)
         }
     }
@@ -260,9 +269,13 @@ fun SportyTvScreen(
                 IconButton(
                     onClick = {
                         onRefresh()
-                        if (selectedTab == 1) onRefreshTransfers()
-                        if (selectedTab == 2) onLoadTable(selectedTableComp)
-                        if (selectedTab == 3) onLoadLeaders(selectedLeadersComp)
+                        when (selectedTab) {
+                            1 -> onRefreshNpfl()
+                            2 -> onRefreshNba()
+                            3 -> onLoadTable(selectedTableComp)
+                            4 -> onLoadLeaders(selectedLeadersComp)
+                            5 -> onRefreshTransfers()
+                        }
                     },
                     modifier = Modifier.testTag("sports_refresh_button")
                 ) {
@@ -275,7 +288,16 @@ fun SportyTvScreen(
             }
         }
 
-        val tabs = listOf("Matches", "Transfers", "Tables", "Stats", "Leagues", "Following (${follows.size})")
+        val tabs = listOf(
+            "Matches",
+            "NPFL",
+            "NBA",
+            "Tables",
+            "Stats",
+            "Transfers",
+            "Leagues (${SportyTvRepository.COMPETITIONS.size})",
+            "Following (${follows.size})"
+        )
         ScrollableTabRow(
             selectedTabIndex = selectedTab,
             edgePadding = 8.dp,
@@ -310,9 +332,13 @@ fun SportyTvScreen(
             isRefreshing = isRefreshing,
             onRefresh = {
                 onRefresh()
-                if (selectedTab == 1) onRefreshTransfers()
-                if (selectedTab == 2) onLoadTable(selectedTableComp)
-                if (selectedTab == 3) onLoadLeaders(selectedLeadersComp)
+                when (selectedTab) {
+                    1 -> onRefreshNpfl()
+                    2 -> onRefreshNba()
+                    3 -> onLoadTable(selectedTableComp)
+                    4 -> onLoadLeaders(selectedLeadersComp)
+                    5 -> onRefreshTransfers()
+                }
             },
             modifier = Modifier.weight(1f)
         ) {
@@ -335,9 +361,55 @@ fun SportyTvScreen(
                     }
                 )
 
-                1 -> TransfersTabContent(state = transferNewsState)
+                1 -> NpflHubTabContent(
+                    tableState = npflTableState,
+                    teams = npflTeams,
+                    matches = allMatches,
+                    newsState = npflNewsState,
+                    followedIds = followedIds,
+                    onOpenClub = onOpenClubProfile,
+                    onToggleFollowTeam = { comp, teamId, teamName, logoUrl, followed ->
+                        onToggleFollow(
+                            teamId,
+                            FollowTargetType.TEAM,
+                            comp.sport,
+                            teamName,
+                            comp.shortName,
+                            logoUrl,
+                            followed
+                        )
+                    },
+                    onOpenMatch = {
+                        detailMatch = it
+                        onLoadMatchSummary(it)
+                    }
+                )
 
-                2 -> TablesTabContent(
+                2 -> NbaHubTabContent(
+                    tableState = nbaTableState,
+                    teams = nbaTeams,
+                    matches = allMatches,
+                    newsState = nbaNewsState,
+                    followedIds = followedIds,
+                    onOpenClub = onOpenClubProfile,
+                    onToggleFollowTeam = { comp, teamId, teamName, logoUrl, followed ->
+                        onToggleFollow(
+                            teamId,
+                            FollowTargetType.TEAM,
+                            comp.sport,
+                            teamName,
+                            comp.shortName,
+                            logoUrl,
+                            followed
+                        )
+                    },
+                    onOpenMatch = {
+                        detailMatch = it
+                        onLoadMatchSummary(it)
+                    }
+                )
+
+                3 -> TablesTabContent(
                     selectedComp = selectedTableComp,
                     tableState = tableState,
                     followedIds = followedIds,
@@ -358,7 +430,7 @@ fun SportyTvScreen(
                     }
                 )
 
-                3 -> LeadersTabContent(
+                4 -> LeadersTabContent(
                     selectedComp = selectedLeadersComp,
                     leadersState = leadersState,
                     onSelectComp = { selectedLeadersComp = it },
@@ -367,7 +439,9 @@ fun SportyTvScreen(
                     }
                 )
 
-                4 -> CompetitionsTabContent(
+                5 -> TransfersTabContent(state = transferNewsState)
+
+                6 -> CompetitionsTabContent(
                     followedIds = followedIds,
                     onToggleFollowLeague = { comp, followed ->
                         onToggleFollow(
@@ -386,12 +460,18 @@ fun SportyTvScreen(
                         selectedTab = 0
                     },
                     onOpenLeagueTable = { comp ->
-                        selectedTableComp = comp
-                        selectedTab = 2
+                        when (comp.code) {
+                            "nga.1" -> selectedTab = 1
+                            "nba" -> selectedTab = 2
+                            else -> {
+                                selectedTableComp = comp
+                                selectedTab = 3
+                            }
+                        }
                     }
                 )
 
-                5 -> FollowingTabContent(
+                7 -> FollowingTabContent(
                     follows = follows,
                     allMatches = allMatches,
                     onUnfollow = { f ->
@@ -405,7 +485,7 @@ fun SportyTvScreen(
                             true
                         )
                     },
-                    onBrowseCompetitions = { selectedTab = 4 },
+                    onBrowseCompetitions = { selectedTab = 6 },
                     onOpenMatch = {
                         detailMatch = it
                         onLoadMatchSummary(it)

@@ -268,6 +268,12 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val matchSummaryState by viewModel.matchSummaryState.collectAsStateWithLifecycle()
     val clubProfileState by viewModel.clubProfileState.collectAsStateWithLifecycle()
     val transferNewsState by viewModel.transferNewsState.collectAsStateWithLifecycle()
+    val npflTableState by viewModel.npflTableState.collectAsStateWithLifecycle()
+    val npflTeams by viewModel.npflTeams.collectAsStateWithLifecycle()
+    val npflNewsState by viewModel.npflNewsState.collectAsStateWithLifecycle()
+    val nbaTableState by viewModel.nbaTableState.collectAsStateWithLifecycle()
+    val nbaTeams by viewModel.nbaTeams.collectAsStateWithLifecycle()
+    val nbaNewsState by viewModel.nbaNewsState.collectAsStateWithLifecycle()
     val newsroomState by viewModel.newsroomState.collectAsStateWithLifecycle()
     val sportyScheduleState by viewModel.sportyScheduleState.collectAsStateWithLifecycle()
     val partnerMarketplaceState by viewModel.partnerMarketplaceState.collectAsStateWithLifecycle()
@@ -567,9 +573,17 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     matchSummaryState = matchSummaryState,
                                     clubProfileState = clubProfileState,
                                     transferNewsState = transferNewsState,
+                                    npflTableState = npflTableState,
+                                    npflTeams = npflTeams,
+                                    npflNewsState = npflNewsState,
+                                    nbaTableState = nbaTableState,
+                                    nbaTeams = nbaTeams,
+                                    nbaNewsState = nbaNewsState,
                                     follows = follows,
                                     onRefresh = { viewModel.refreshSportySchedule() },
                                     onRefreshTransfers = { viewModel.refreshTransferNews() },
+                                    onRefreshNpfl = { viewModel.refreshNpflHub() },
+                                    onRefreshNba = { viewModel.refreshNbaHub() },
                                     onLoadTable = { viewModel.loadLeagueTable(it) },
                                     onLoadLeaders = { viewModel.loadLeagueLeaders(it) },
                                     onLoadMatchSummary = { viewModel.loadMatchSummary(it) },

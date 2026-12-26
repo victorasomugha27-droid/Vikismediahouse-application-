@@ -78,6 +78,9 @@ data class MatchDetailSummary(
     val awayRecentForm: List<RecentMeetingRow> = emptyList(),
     val report: MatchReportArticle? = null,
     val videoStreamUrl: String? = null,
+    val youtubeHighlightId: String? = null,
+    val youtubeHighlightTitle: String = "",
+    val youtubeHighlightChannel: String = "",
     val dataNote: String = ""
 )
 

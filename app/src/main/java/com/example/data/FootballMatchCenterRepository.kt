@@ -36,22 +36,40 @@ class FootballMatchCenterRepository(
 ) {
     private val transfersCacheFile = File(context.applicationContext.filesDir, "transfers_cache.json")
     private val liveScoreRepository = LiveScoreRepository(client)
+    private val youTubeHighlightsRepository = YouTubeHighlightsRepository(context, client)
 
     suspend fun fetchMatchSummary(match: SportyMatchItem): MatchDetailSummary = withContext(Dispatchers.IO) {
-        if (match.id.startsWith(LiveScoreRepository.ID_PREFIX)) {
-            return@withContext liveScoreRepository.fetchMatchDetail(match)
+        val base = if (match.id.startsWith(LiveScoreRepository.ID_PREFIX)) {
+            liveScoreRepository.fetchMatchDetail(match)
+        } else {
+            fetchEspnSummary(match)
         }
+        // Automatically attach real YouTube highlights for finished Football & Basketball matches!
+        val ytHighlight = if (match.status == MatchStatus.FINISHED && match.youtubeVideoId.isNullOrBlank()) {
+            runCatching { youTubeHighlightsRepository.findHighlightForMatch(match) }.getOrNull()
+        } else null
+
+        if (ytHighlight != null) {
+            base.copy(
+                youtubeHighlightId = ytHighlight.videoId,
+                youtubeHighlightTitle = ytHighlight.title,
+                youtubeHighlightChannel = ytHighlight.channelName
+            )
+        } else base
+    }
+
+    private suspend fun fetchEspnSummary(match: SportyMatchItem): MatchDetailSummary {
         val rawEventId = match.id.substringAfter("${match.leagueCode}_").trim()
         val sportPath = if (match.sport == SportKind.BASKETBALL) "basketball" else "soccer"
         if (rawEventId.isEmpty() || !rawEventId.all { it.isDigit() }) {
-            return@withContext MatchDetailSummary(
+            return MatchDetailSummary(
                 matchId = match.id,
                 leagueCode = match.leagueCode,
                 dataNote = "Live commentary, lineups, and boxscore stats are synced for LiveScore & ESPN-tracked matches."
             )
         }
         val url = "https://site.api.espn.com/apis/site/v2/sports/$sportPath/${match.leagueCode}/summary?event=$rawEventId"
-        try {
+        return try {
             val req = Request.Builder()
                 .url(url)
                 .header("Accept", "application/json")
@@ -59,7 +77,7 @@ class FootballMatchCenterRepository(
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    return@withContext MatchDetailSummary(
+                    return MatchDetailSummary(
                         matchId = match.id,
                         leagueCode = match.leagueCode,
                         errorMessage = "Detailed match report for ${match.leagueName} is not available yet."
@@ -657,11 +675,87 @@ class FootballMatchCenterRepository(
         }
     }
 
+    suspend fun syncNpflNewsAndTransfers(): List<TransferNewsItem> = withContext(Dispatchers.IO) {
+        val feeds = listOf(
+            Triple("Vanguard NPFL", "https://www.vanguardngr.com/tag/npfl/feed/", "NPFL News"),
+            Triple("Daily Post NPFL", "https://dailypost.ng/tag/npfl/feed/", "NPFL Transfer"),
+            Triple("Daily Post Enyimba", "https://dailypost.ng/tag/enyimba/feed/", "Abia / Enyimba")
+        )
+        val combined = coroutineScope {
+            feeds.map { (src, url, tag) -> async { fetchTransferRss(src, url, tag) } }
+                .awaitAll()
+                .flatten()
+        }
+        val seen = HashSet<String>()
+        combined
+            .filter { !it.imageUrl.isNullOrBlank() }
+            .sortedByDescending { it.publishedEpochMs }
+            .filter { item ->
+                val norm = item.title.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ").trim()
+                norm.length > 10 && seen.add(norm)
+            }
+            .take(40)
+    }
+
+    suspend fun syncNbaNews(): List<TransferNewsItem> = withContext(Dispatchers.IO) {
+        val (espn, bbc) = coroutineScope {
+            val eJob = async { fetchEspnNbaNews() }
+            val bJob = async { fetchTransferRss("BBC Basketball", "https://feeds.bbci.co.uk/sport/basketball/rss.xml", "Basketball") }
+            eJob.await() to bJob.await()
+        }
+        val seen = HashSet<String>()
+        (espn + bbc)
+            .filter { !it.imageUrl.isNullOrBlank() }
+            .sortedByDescending { it.publishedEpochMs }
+            .filter { item ->
+                val norm = item.title.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ").trim()
+                norm.length > 10 && seen.add(norm)
+            }
+            .take(40)
+    }
+
+    private fun fetchEspnNbaNews(): List<TransferNewsItem> {
+        return try {
+            val json = getJson("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/news?limit=25") ?: return emptyList()
+            val arr = json.optJSONArray("articles") ?: return emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val title = o.optString("headline").trim()
+                    if (title.isEmpty()) continue
+                    val desc = o.optString("description").trim()
+                    val pubMs = parseIsoDate(o.optString("published"))
+                    val img = o.optJSONArray("images")?.optJSONObject(0)?.optString("url")
+                        ?.takeIf { LiveNewsRepository.isValidNewsPhotoUrl(it) } ?: continue
+                    add(
+                        TransferNewsItem(
+                            id = "nba_tr_${o.optString("id", i.toString())}",
+                            title = title,
+                            summary = desc.ifBlank { "Latest NBA update via ESPN." },
+                            fullBody = buildString {
+                                if (desc.isNotBlank()) append(desc).append("\n\n")
+                                append("Reported in-app from ESPN NBA News.\n\nCredit: ESPN")
+                            },
+                            sourceName = "ESPN NBA",
+                            publishedLabel = LiveNewsRepository.formatRelativeDate(pubMs),
+                            publishedEpochMs = pubMs,
+                            imageUrl = img,
+                            tag = "NBA Update"
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     suspend fun syncTransferNews(): List<TransferNewsItem> = withContext(Dispatchers.IO) {
         val feeds = listOf(
             Triple("BBC Transfer Gossip", "https://feeds.bbci.co.uk/sport/football/gossip/rss.xml", "Transfer Gossip"),
             Triple("Sky Sports Football", "https://www.skysports.com/rss/12040", "Transfer & Club News"),
-            Triple("Global Transfers", "https://news.google.com/rss/search?q=football+transfer+deal+signing&hl=en-NG&gl=NG&ceid=NG:en", "Global Transfer")
+            Triple("Daily Post Transfers", "https://dailypost.ng/tag/transfer/feed/", "Transfer Update"),
+            Triple("Daily Post NPFL", "https://dailypost.ng/tag/npfl/feed/", "NPFL Transfer")
         )
         val combined = coroutineScope {
             val rssJobs = feeds.map { (src, url, tag) -> async { fetchTransferRss(src, url, tag) } }

@@ -10,6 +10,7 @@ import com.example.data.FollowTargetType
 import com.example.data.FootballMatchCenterRepository
 import com.example.data.LeagueLeadersState
 import com.example.data.LeagueTableState
+import com.example.data.LeagueTeamSummary
 import com.example.data.LiveNewsRepository
 import com.example.data.LiveReleasesState
 import com.example.data.MatchDetailSummary
@@ -119,6 +120,24 @@ class VikisViewModel(
     private val _transferNewsState = MutableStateFlow<TransferNewsState>(TransferNewsState.Loading)
     val transferNewsState: StateFlow<TransferNewsState> = _transferNewsState.asStateFlow()
 
+    private val _npflTableState = MutableStateFlow<LeagueTableState?>(null)
+    val npflTableState: StateFlow<LeagueTableState?> = _npflTableState.asStateFlow()
+
+    private val _npflTeams = MutableStateFlow<List<LeagueTeamSummary>>(emptyList())
+    val npflTeams: StateFlow<List<LeagueTeamSummary>> = _npflTeams.asStateFlow()
+
+    private val _npflNewsState = MutableStateFlow<TransferNewsState>(TransferNewsState.Loading)
+    val npflNewsState: StateFlow<TransferNewsState> = _npflNewsState.asStateFlow()
+
+    private val _nbaTableState = MutableStateFlow<LeagueTableState?>(null)
+    val nbaTableState: StateFlow<LeagueTableState?> = _nbaTableState.asStateFlow()
+
+    private val _nbaTeams = MutableStateFlow<List<LeagueTeamSummary>>(emptyList())
+    val nbaTeams: StateFlow<List<LeagueTeamSummary>> = _nbaTeams.asStateFlow()
+
+    private val _nbaNewsState = MutableStateFlow<TransferNewsState>(TransferNewsState.Loading)
+    val nbaNewsState: StateFlow<TransferNewsState> = _nbaNewsState.asStateFlow()
+
     private val _newsroomState = MutableStateFlow<NewsroomFeedState>(NewsroomFeedState.Loading)
     val newsroomState: StateFlow<NewsroomFeedState> = _newsroomState.asStateFlow()
 
@@ -215,6 +234,9 @@ class VikisViewModel(
             }
             refreshReleases()
         }
+        // Load dedicated NPFL & NBA hubs (standings, teams, news & transfers)
+        refreshNpflHub()
+        refreshNbaHub()
     }
 
     fun refreshReleases() {
@@ -481,6 +503,74 @@ class VikisViewModel(
             } catch (e: Exception) {
                 _transferNewsState.value = TransferNewsState.Error(
                     message = e.localizedMessage ?: "Could not refresh transfers.",
+                    cachedItems = existing
+                )
+            }
+        }
+    }
+
+    fun refreshNpflHub() {
+        val npflComp = SportyTvRepository.COMPETITIONS.firstOrNull { it.code == "nga.1" } ?: return
+        viewModelScope.launch {
+            _npflTableState.value = (_npflTableState.value ?: LeagueTableState(
+                leagueCode = npflComp.code,
+                leagueName = npflComp.name,
+                sport = npflComp.sport,
+                rows = emptyList(),
+                isLoading = true
+            )).copy(isLoading = true)
+            _npflTableState.value = sportyTvRepository.fetchStandings(npflComp)
+        }
+        viewModelScope.launch {
+            val teams = runCatching { sportyTvRepository.fetchTeams(npflComp) }.getOrDefault(emptyList())
+            if (teams.isNotEmpty()) _npflTeams.value = teams
+        }
+        viewModelScope.launch {
+            val existing = (_npflNewsState.value as? TransferNewsState.Loaded)?.items.orEmpty()
+            try {
+                val items = matchCenterRepository.syncNpflNewsAndTransfers()
+                _npflNewsState.value = TransferNewsState.Loaded(
+                    items = items,
+                    lastUpdatedMs = System.currentTimeMillis(),
+                    isRefreshing = false
+                )
+            } catch (e: Exception) {
+                _npflNewsState.value = TransferNewsState.Error(
+                    message = e.localizedMessage ?: "Could not load NPFL news.",
+                    cachedItems = existing
+                )
+            }
+        }
+    }
+
+    fun refreshNbaHub() {
+        val nbaComp = SportyTvRepository.COMPETITIONS.firstOrNull { it.code == "nba" } ?: return
+        viewModelScope.launch {
+            _nbaTableState.value = (_nbaTableState.value ?: LeagueTableState(
+                leagueCode = nbaComp.code,
+                leagueName = nbaComp.name,
+                sport = nbaComp.sport,
+                rows = emptyList(),
+                isLoading = true
+            )).copy(isLoading = true)
+            _nbaTableState.value = sportyTvRepository.fetchStandings(nbaComp)
+        }
+        viewModelScope.launch {
+            val teams = runCatching { sportyTvRepository.fetchTeams(nbaComp) }.getOrDefault(emptyList())
+            if (teams.isNotEmpty()) _nbaTeams.value = teams
+        }
+        viewModelScope.launch {
+            val existing = (_nbaNewsState.value as? TransferNewsState.Loaded)?.items.orEmpty()
+            try {
+                val items = matchCenterRepository.syncNbaNews()
+                _nbaNewsState.value = TransferNewsState.Loaded(
+                    items = items,
+                    lastUpdatedMs = System.currentTimeMillis(),
+                    isRefreshing = false
+                )
+            } catch (e: Exception) {
+                _nbaNewsState.value = TransferNewsState.Error(
+                    message = e.localizedMessage ?: "Could not load NBA news.",
                     cachedItems = existing
                 )
             }

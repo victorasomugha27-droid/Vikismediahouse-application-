@@ -1,6 +1,9 @@
 name: Build iOS app for personal install
 
 on:
+  push:
+    branches:
+      - ios-personal-install
   workflow_dispatch:
 
 permissions:

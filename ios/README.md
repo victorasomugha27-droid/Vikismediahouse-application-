@@ -1,6 +1,6 @@
 # Viki’s Media House for iOS
 
-This is a native SwiftUI iOS app project, separate from the website and Android app. It requires Xcode 16 or newer and targets iOS 17 or newer. Firebase is configured from `Config/GoogleService-Info.plist`; Google Sign-In uses Firebase Auth, and new profiles are created in the Android app’s named Firestore database.
+This is a native SwiftUI iOS app project, separate from the website and Android app. It requires Xcode 26 or newer and targets iOS 17 or newer. Firebase is configured from `Config/GoogleService-Info.plist`; Google Sign-In uses Firebase Auth, and new profiles are created in the Android app’s named Firestore database.
 
 1. Open `VikisMediaHouse.xcodeproj` in Xcode.
 2. Select the `VikisMediaHouse` target and set your Apple Developer team under **Signing & Capabilities**.

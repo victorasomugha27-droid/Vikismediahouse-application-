@@ -88,6 +88,7 @@ import com.example.data.MediaType
 import com.example.data.NewsSyncWorker
 import com.example.data.NewsroomClient
 import com.example.data.PartnerMarketplaceRepository
+import com.example.data.ReleasesRepository
 import com.example.data.SportyTvRepository
 import com.example.data.UiState
 import com.example.data.VikisRepository
@@ -247,6 +248,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                     sportyTvRepository = SportyTvRepository(app),
                     matchCenterRepository = FootballMatchCenterRepository(app),
                     partnerMarketplaceRepository = PartnerMarketplaceRepository(app),
+                    releasesRepository = ReleasesRepository(app),
                     currentUserId = user.uid,
                     initialDisplayName = user.displayName ?: "Viki Member",
                     initialEmail = user.email,
@@ -269,6 +271,7 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val newsroomState by viewModel.newsroomState.collectAsStateWithLifecycle()
     val sportyScheduleState by viewModel.sportyScheduleState.collectAsStateWithLifecycle()
     val partnerMarketplaceState by viewModel.partnerMarketplaceState.collectAsStateWithLifecycle()
+    val liveReleasesState by viewModel.liveReleasesState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isActionLoading by viewModel.isActionLoading.collectAsStateWithLifecycle()
 
@@ -646,7 +649,10 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     },
                                     onToggleBookmark = { item, saved ->
                                         viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
-                                    }
+                                    },
+                                    liveSongs = liveReleasesState.songs,
+                                    isRefreshingReleases = liveReleasesState.isRefreshing,
+                                    onRefreshReleases = { viewModel.refreshReleases() }
                                 )
                             }
                             composable(AppRoutes.AUDIO_RADIO) {
@@ -701,7 +707,10 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     bookmarks = bookmarks,
                                     onToggleBookmark = { item, saved ->
                                         viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
-                                    }
+                                    },
+                                    liveFilms = liveReleasesState.films,
+                                    isRefreshingReleases = liveReleasesState.isRefreshing,
+                                    onRefreshReleases = { viewModel.refreshReleases() }
                                 )
                             }
                             val renderCommerceHub: @Composable (Int) -> Unit = { startTab ->

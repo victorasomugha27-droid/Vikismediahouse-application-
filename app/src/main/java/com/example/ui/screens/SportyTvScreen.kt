@@ -709,12 +709,40 @@ private fun TopGameBannerCard(
                 TeamBadgeCompact(match.awayAbbr, match.awayTeam, match.awayLogoUrl, Modifier.weight(1f))
             }
             Text(
-                text = SportyTvRepository.formatLocalDateTime(match.kickoffUtcMs),
+                text = listOfNotNull(
+                    SportyTvRepository.formatLocalDateTime(match.kickoffUtcMs),
+                    match.regionGroup.takeIf { it.isNotBlank() }
+                ).joinToString(" • "),
                 style = MaterialTheme.typography.labelSmall,
-                color = Ivory.copy(alpha = 0.78f),
+                color = Ivory.copy(alpha = 0.82f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = Color.White.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = if (match.id.startsWith("ls_")) "LIVESCORE" else "ESPN CENTER",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = WarmGold,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Text(
+                    text = match.statusDetail.ifBlank { match.status.label },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ivory.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -825,7 +853,13 @@ private fun SportsMatchCard(
             }
 
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                MatchTeamColumn(match.homeTeam, match.homeAbbr, match.homeRecord, match.homeLogoUrl, Modifier.weight(1f))
+                MatchTeamColumn(
+                    name = match.homeTeam,
+                    abbr = match.homeAbbr,
+                    record = match.homeRecord.ifBlank { match.homeAbbr },
+                    logoUrl = match.homeLogoUrl,
+                    modifier = Modifier.weight(1f)
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(horizontal = 10.dp)
@@ -837,13 +871,79 @@ private fun SportsMatchCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = match.statusDetail,
+                        text = match.statusDetail.ifBlank { match.status.label },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                MatchTeamColumn(match.awayTeam, match.awayAbbr, match.awayRecord, match.awayLogoUrl, Modifier.weight(1f))
+                MatchTeamColumn(
+                    name = match.awayTeam,
+                    abbr = match.awayAbbr,
+                    record = match.awayRecord.ifBlank { match.awayAbbr },
+                    logoUrl = match.awayLogoUrl,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Filled tag chips row (region, venue/round, broadcast source, sport)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = SportsSoftSurface
+                ) {
+                    Text(
+                        text = if (match.id.startsWith("ls_")) "LiveScore" else "ESPN",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SportsArenaNavy,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = match.regionGroup.ifBlank { match.sport.label },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+                val extraTag = match.venue.ifBlank { match.broadcastInfo }.ifBlank { match.sport.label }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Text(
+                        text = extraTag,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            if (match.keyEvents.isNotEmpty()) {
+                Text(
+                    text = match.keyEvents.first(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (match.status == MatchStatus.LIVE) SportsLiveRed else SportsPitchGreen,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -861,9 +961,11 @@ private fun SportsMatchCard(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = if (match.status == MatchStatus.FINISHED) {
-                        if (!match.streamUrl.isNullOrBlank() || !match.youtubeVideoId.isNullOrBlank()) "Highlights • Details" else "Result • Details"
-                    } else "Details",
+                    text = when {
+                        match.status == MatchStatus.LIVE -> "Live Center • Stats"
+                        match.status == MatchStatus.FINISHED -> "Result • Lineups"
+                        else -> "Match Center"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = SportsArenaNavy,
                     fontWeight = FontWeight.Bold

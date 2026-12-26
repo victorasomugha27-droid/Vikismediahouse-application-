@@ -35,15 +35,19 @@ class FootballMatchCenterRepository(
         .build()
 ) {
     private val transfersCacheFile = File(context.applicationContext.filesDir, "transfers_cache.json")
+    private val liveScoreRepository = LiveScoreRepository(client)
 
     suspend fun fetchMatchSummary(match: SportyMatchItem): MatchDetailSummary = withContext(Dispatchers.IO) {
+        if (match.id.startsWith(LiveScoreRepository.ID_PREFIX)) {
+            return@withContext liveScoreRepository.fetchMatchDetail(match)
+        }
         val rawEventId = match.id.substringAfter("${match.leagueCode}_").trim()
         val sportPath = if (match.sport == SportKind.BASKETBALL) "basketball" else "soccer"
         if (rawEventId.isEmpty() || !rawEventId.all { it.isDigit() }) {
             return@withContext MatchDetailSummary(
                 matchId = match.id,
                 leagueCode = match.leagueCode,
-                dataNote = "Live commentary, lineups, and boxscore stats are synced for ESPN-tracked match IDs."
+                dataNote = "Live commentary, lineups, and boxscore stats are synced for LiveScore & ESPN-tracked matches."
             )
         }
         val url = "https://site.api.espn.com/apis/site/v2/sports/$sportPath/${match.leagueCode}/summary?event=$rawEventId"

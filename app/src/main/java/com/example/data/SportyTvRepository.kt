@@ -36,6 +36,7 @@ class SportyTvRepository(
     private val tablesCacheDir = File(context.applicationContext.filesDir, "tables_cache").apply {
         mkdirs()
     }
+    private val liveScoreRepository = LiveScoreRepository(client)
 
     suspend fun loadCached(): CachedMatchesResult = withContext(Dispatchers.IO) {
         if (!cacheFile.exists()) {
@@ -112,20 +113,25 @@ class SportyTvRepository(
         }
 
         val fetched = coroutineScope {
-            val jobs = COMPETITIONS.map { comp ->
+            val espnJobs = COMPETITIONS.map { comp ->
                 async { fetchEspnCompetition(comp, defaultStreamUrl) }
+            }
+            val liveScoreJob = async {
+                runCatching { liveScoreRepository.fetchLiveAndUpcomingFixtures(defaultStreamUrl) }
+                    .getOrDefault(emptyList())
             }
             val combined = mutableListOf<SportyMatchItem>()
             combined.addAll(customMatches)
-            jobs.awaitAll().forEach { combined.addAll(it) }
+            combined.addAll(liveScoreJob.await())
+            espnJobs.awaitAll().forEach { combined.addAll(it) }
             combined
         }
 
         val now = System.currentTimeMillis()
         if (fetched.isNotEmpty()) {
-            val sorted = sortMatches(fetched.distinctBy { it.id })
+            val sorted = sortMatches(mergeAndDeduplicateMatches(fetched))
             val note = buildString {
-                append("Live Football & NBA schedules in your local time (${TimeZone.getDefault().id}).")
+                append("LiveScore.com & ESPN schedules in local time (${TimeZone.getDefault().id}).")
                 if (customMatches.isNotEmpty()) {
                     append(" Custom feed active.")
                 }
@@ -140,6 +146,47 @@ class SportyTvRepository(
                 throw IllegalStateException("Unable to load match schedules right now. Pull down or tap Retry to refresh.")
             }
         }
+    }
+
+    private fun mergeAndDeduplicateMatches(items: List<SportyMatchItem>): List<SportyMatchItem> {
+        val byKey = LinkedHashMap<String, SportyMatchItem>()
+        val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
+
+        for (item in items) {
+            val normH = item.homeTeam.lowercase(Locale.US)
+                .replace(Regex("\\b(fc|afc|sc|cf|ac|ud|cd|club|the|united)\\b"), "")
+                .replace(Regex("[^a-z0-9]+"), "")
+            val normA = item.awayTeam.lowercase(Locale.US)
+                .replace(Regex("\\b(fc|afc|sc|cf|ac|ud|cd|club|the|united)\\b"), "")
+                .replace(Regex("[^a-z0-9]+"), "")
+            val dayKey = if (item.kickoffUtcMs > 0L) dayFmt.format(Date(item.kickoffUtcMs)) else "0"
+            val dedupKey = "${item.sport.name}|$normH|$normA|$dayKey"
+
+            val existing = byKey[dedupKey]
+            if (existing == null) {
+                byKey[dedupKey] = item
+            } else {
+                // Keep richer item (prefer live status, club badges, and ESPN numeric IDs when both have badges)
+                val preferNew = when {
+                    item.status == MatchStatus.LIVE && existing.status != MatchStatus.LIVE -> true
+                    existing.status == MatchStatus.LIVE && item.status != MatchStatus.LIVE -> false
+                    !item.homeLogoUrl.isNullOrBlank() && existing.homeLogoUrl.isNullOrBlank() -> true
+                    else -> false
+                }
+                if (preferNew) {
+                    byKey[dedupKey] = item.copy(
+                        homeLogoUrl = item.homeLogoUrl ?: existing.homeLogoUrl,
+                        awayLogoUrl = item.awayLogoUrl ?: existing.awayLogoUrl
+                    )
+                } else {
+                    byKey[dedupKey] = existing.copy(
+                        homeLogoUrl = existing.homeLogoUrl ?: item.homeLogoUrl,
+                        awayLogoUrl = existing.awayLogoUrl ?: item.awayLogoUrl
+                    )
+                }
+            }
+        }
+        return byKey.values.toList()
     }
 
     suspend fun fetchStandings(comp: CompetitionInfo): LeagueTableState = withContext(Dispatchers.IO) {

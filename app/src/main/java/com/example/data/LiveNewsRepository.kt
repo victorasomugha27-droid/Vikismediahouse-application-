@@ -49,158 +49,180 @@ class LiveNewsRepository(
     private val cacheFile = File(context.applicationContext.filesDir, CACHE_FILENAME)
 
     private val rssSources = listOf(
-        // Abia State & Current Affairs (Nigeria, Africa, World)
+        // Abia State (Local & Recent — 50+ target)
         RssSource(
-            name = "Google News Abia",
-            url = "https://news.google.com/rss/search?q=Abia+State+Umuahia+Aba&hl=en-NG&gl=NG&ceid=NG:en",
+            name = "Google News Abia (7d)",
+            url = "https://news.google.com/rss/search?q=Abia+State+when:7d&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Abia State",
             fallbackResId = R.drawable.img_abia_newsroom,
-            maxItems = 35
+            maxItems = 60
         ),
         RssSource(
-            name = "Google News Aba & Abia",
-            url = "https://news.google.com/rss/search?q=Aba+Abia+news+infrastructure+government&hl=en-NG&gl=NG&ceid=NG:en",
+            name = "Google News Aba & Umuahia",
+            url = "https://news.google.com/rss/search?q=Aba+OR+Umuahia+OR+Abia+government+infrastructure&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Abia State",
             fallbackResId = R.drawable.img_aba_commerce,
-            maxItems = 35
+            maxItems = 50
+        ),
+        // Current Affairs (Nigeria Today, Africa & World — 50+ target)
+        RssSource(
+            name = "Google News Nigeria Today",
+            url = "https://news.google.com/rss/search?q=Nigeria+news+when:1d&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Current Affairs",
+            fallbackResId = R.drawable.img_lagos_skyline,
+            maxItems = 60
         ),
         RssSource(
             name = "Channels TV",
             url = "https://www.channelstv.com/feed/",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 35
+            maxItems = 45
         ),
         RssSource(
             name = "Premium Times",
             url = "https://www.premiumtimesng.com/feed",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_news_desk,
-            maxItems = 35
+            maxItems = 45
         ),
         RssSource(
             name = "Punch News",
             url = "https://punchng.com/feed/",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 35
+            maxItems = 45
         ),
         RssSource(
             name = "Vanguard News",
             url = "https://www.vanguardngr.com/feed/",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_news_desk,
-            maxItems = 35
+            maxItems = 45
         ),
         RssSource(
             name = "BBC Africa",
             url = "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_world_summit,
-            maxItems = 35
+            maxItems = 45
         ),
         RssSource(
             name = "BBC World",
             url = "https://feeds.bbci.co.uk/news/world/rss.xml",
             category = "Current Affairs",
             fallbackResId = R.drawable.img_world_summit,
-            maxItems = 35
+            maxItems = 45
         ),
-        // Business
+        // Business (50+ target)
+        RssSource(
+            name = "Google News Business Today",
+            url = "https://news.google.com/rss/search?q=business+economy+finance+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Business",
+            fallbackResId = R.drawable.img_aba_commerce,
+            maxItems = 60
+        ),
         RssSource(
             name = "BBC Business",
             url = "https://feeds.bbci.co.uk/news/business/rss.xml",
             category = "Business",
             fallbackResId = R.drawable.img_aba_commerce,
-            maxItems = 38
+            maxItems = 45
         ),
         RssSource(
             name = "Google News Nigeria Business",
-            url = "https://news.google.com/rss/search?q=Nigeria+business+economy+finance+trade&hl=en-NG&gl=NG&ceid=NG:en",
+            url = "https://news.google.com/rss/search?q=Nigeria+economy+CBN+naira+markets+OR+banking&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Business",
             fallbackResId = R.drawable.img_lagos_skyline,
-            maxItems = 35
+            maxItems = 50
         ),
+        // Technology (50+ target)
         RssSource(
-            name = "Google News Global Markets",
-            url = "https://news.google.com/rss/search?q=global+markets+economy+energy+banking&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Business",
-            fallbackResId = R.drawable.img_world_summit,
-            maxItems = 35
+            name = "Google News Tech Today",
+            url = "https://news.google.com/rss/search?q=technology+AI+apps+gadgets+when:2d&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Technology",
+            fallbackResId = R.drawable.img_tech_office,
+            maxItems = 60
         ),
-        // Technology
         RssSource(
             name = "BBC Technology",
             url = "https://feeds.bbci.co.uk/news/technology/rss.xml",
             category = "Technology",
             fallbackResId = R.drawable.img_tech_office,
-            maxItems = 38
+            maxItems = 45
         ),
         RssSource(
             name = "Google News Africa Tech",
-            url = "https://news.google.com/rss/search?q=Nigeria+Africa+technology+startups+AI+fintech&hl=en-NG&gl=NG&ceid=NG:en",
+            url = "https://news.google.com/rss/search?q=Nigeria+OR+Africa+technology+startups+AI+fintech&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Technology",
             fallbackResId = R.drawable.img_tech_office,
-            maxItems = 35
+            maxItems = 45
         ),
         RssSource(
             name = "The Verge Tech",
             url = "https://www.theverge.com/rss/index.xml",
             category = "Technology",
             fallbackResId = R.drawable.img_tech_office,
-            maxItems = 35
+            maxItems = 40
         ),
-        // Entertainment
+        // Entertainment (Music, Afrobeats, Nollywood & Films — 50+ target)
+        RssSource(
+            name = "Google News Music & Film",
+            url = "https://news.google.com/rss/search?q=music+OR+movie+OR+film+OR+Afrobeats+when:3d&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Entertainment",
+            fallbackResId = R.drawable.img_afrobeats_stage,
+            maxItems = 60
+        ),
+        RssSource(
+            name = "Google News Nollywood & Cinema",
+            url = "https://news.google.com/rss/search?q=Nollywood+OR+celebrity+OR+cinema+OR+album&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Entertainment",
+            fallbackResId = R.drawable.img_cinema_reel,
+            maxItems = 55
+        ),
         RssSource(
             name = "BBC Entertainment",
             url = "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
             category = "Entertainment",
             fallbackResId = R.drawable.img_cinema_reel,
-            maxItems = 38
+            maxItems = 45
         ),
+        // Lifestyle (Health, Fashion, Travel, Food, Education — 50+ target)
         RssSource(
-            name = "Google News Entertainment",
-            url = "https://news.google.com/rss/search?q=Nigeria+entertainment+Afrobeats+Nollywood+music&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Entertainment",
-            fallbackResId = R.drawable.img_afrobeats_stage,
-            maxItems = 35
+            name = "Google News Lifestyle Today",
+            url = "https://news.google.com/rss/search?q=lifestyle+health+fashion+travel+food+when:3d&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Lifestyle",
+            fallbackResId = R.drawable.img_market_textile,
+            maxItems = 60
         ),
-        RssSource(
-            name = "Google News Film & Music",
-            url = "https://news.google.com/rss/search?q=cinema+film+release+music+festival+concert&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Entertainment",
-            fallbackResId = R.drawable.img_concert_crowd,
-            maxItems = 35
-        ),
-        // Lifestyle
         RssSource(
             name = "BBC Health",
             url = "https://feeds.bbci.co.uk/news/health/rss.xml",
             category = "Lifestyle",
             fallbackResId = R.drawable.img_clinic_modern,
-            maxItems = 35
-        ),
-        RssSource(
-            name = "Google News Lifestyle",
-            url = "https://news.google.com/rss/search?q=lifestyle+wellness+fashion+travel+food+Nigeria&hl=en-NG&gl=NG&ceid=NG:en",
-            category = "Lifestyle",
-            fallbackResId = R.drawable.img_market_textile,
-            maxItems = 35
+            maxItems = 45
         ),
         RssSource(
             name = "Google News Health & Education",
-            url = "https://news.google.com/rss/search?q=education+university+health+nutrition+Africa&hl=en-NG&gl=NG&ceid=NG:en",
+            url = "https://news.google.com/rss/search?q=education+OR+university+OR+health+OR+nutrition+Africa&hl=en-NG&gl=NG&ceid=NG:en",
             category = "Lifestyle",
             fallbackResId = R.drawable.img_school_campus,
-            maxItems = 35
+            maxItems = 50
         ),
-        // Sports (Football, Basketball & Global Transfers)
+        // Sports (Football, NBA & Global — 50+ target)
+        RssSource(
+            name = "Google News Sports Today",
+            url = "https://news.google.com/rss/search?q=football+Premier+League+NBA+when:1d&hl=en-NG&gl=NG&ceid=NG:en",
+            category = "Sports",
+            fallbackResId = R.drawable.img_sports_arena,
+            maxItems = 60
+        ),
         RssSource(
             name = "BBC Sport Football",
             url = "https://feeds.bbci.co.uk/sport/football/rss.xml",
             category = "Sports",
             fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 40
+            maxItems = 45
         ),
         RssSource(
             name = "BBC Sport Basketball",
@@ -221,7 +243,7 @@ class LiveNewsRepository(
             url = "https://www.skysports.com/rss/12040",
             category = "Sports",
             fallbackResId = R.drawable.img_sports_arena,
-            maxItems = 35
+            maxItems = 40
         )
     )
 
@@ -657,7 +679,7 @@ class LiveNewsRepository(
 
     companion object {
         private const val CACHE_FILENAME = "news_cache.json"
-        private const val MAX_CACHED_ARTICLES = 500
+        private const val MAX_CACHED_ARTICLES = 800
         private const val USER_AGENT = "VikisMediaHouseApp/5.0 (https://vikis-media-house-2cf.pages.dev)"
 
         fun mergeDeduplicateAndSort(

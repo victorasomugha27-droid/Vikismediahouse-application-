@@ -11,6 +11,7 @@ import com.example.data.FootballMatchCenterRepository
 import com.example.data.LeagueLeadersState
 import com.example.data.LeagueTableState
 import com.example.data.LiveNewsRepository
+import com.example.data.LiveReleasesState
 import com.example.data.MatchDetailSummary
 import com.example.data.MatchStatus
 import com.example.data.MediaBookmark
@@ -19,6 +20,7 @@ import com.example.data.NewsroomClient
 import com.example.data.NewsroomFeedState
 import com.example.data.PartnerMarketplaceRepository
 import com.example.data.PartnerMarketplaceState
+import com.example.data.ReleasesRepository
 import com.example.data.ServiceEnquiry
 import com.example.data.SportKind
 import com.example.data.SportyMatchItem
@@ -50,6 +52,7 @@ class VikisViewModel(
     private val sportyTvRepository: SportyTvRepository,
     private val matchCenterRepository: FootballMatchCenterRepository,
     private val partnerMarketplaceRepository: PartnerMarketplaceRepository,
+    private val releasesRepository: ReleasesRepository,
     val currentUserId: String,
     initialDisplayName: String,
     initialEmail: String?,
@@ -124,6 +127,9 @@ class VikisViewModel(
 
     private val _partnerMarketplaceState = MutableStateFlow<PartnerMarketplaceState>(PartnerMarketplaceState.Loading)
     val partnerMarketplaceState: StateFlow<PartnerMarketplaceState> = _partnerMarketplaceState.asStateFlow()
+
+    private val _liveReleasesState = MutableStateFlow(LiveReleasesState(isRefreshing = true))
+    val liveReleasesState: StateFlow<LiveReleasesState> = _liveReleasesState.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -200,6 +206,26 @@ class VikisViewModel(
                 )
             }
             refreshTransferNews()
+        }
+        // Load cached New Film & Song Releases, then sync live charts
+        viewModelScope.launch {
+            val cachedReleases = releasesRepository.loadCached()
+            if (cachedReleases.songs.isNotEmpty() || cachedReleases.films.isNotEmpty()) {
+                _liveReleasesState.value = cachedReleases.copy(isRefreshing = true)
+            }
+            refreshReleases()
+        }
+    }
+
+    fun refreshReleases() {
+        viewModelScope.launch {
+            _liveReleasesState.value = _liveReleasesState.value.copy(isRefreshing = true)
+            val synced = runCatching { releasesRepository.syncReleases() }.getOrNull()
+            if (synced != null) {
+                _liveReleasesState.value = synced
+            } else {
+                _liveReleasesState.value = _liveReleasesState.value.copy(isRefreshing = false)
+            }
         }
     }
 

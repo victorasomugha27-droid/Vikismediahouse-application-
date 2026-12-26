@@ -29,9 +29,11 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -79,16 +81,19 @@ import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.data.AudioSource
 import com.example.data.BrandCatalog
+import com.example.data.FilmReleaseItem
 import com.example.data.MediaBookmark
 import com.example.data.MediaCatalog
 import com.example.data.MediaChannelItem
 import com.example.data.MediaType
 import com.example.data.SongUpdateItem
+import com.example.data.VideoSource
 import com.example.media.AudioPlayerState
 import com.example.media.SpotifySessionState
 import com.example.ui.components.ChannelDirectoryCard
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.HonestStreamStandbyCard
+import com.example.ui.components.InAppVideoPlayer
 import com.example.ui.components.SmartEditorialImage
 import com.example.ui.components.SpotifyEmbedPlayer
 import com.example.ui.components.YouTubeEmbedPlayer
@@ -281,6 +286,9 @@ fun AudioHubScreen(
     onConnectSpotify: () -> Unit,
     onDisconnectSpotify: () -> Unit,
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
+    liveSongs: List<SongUpdateItem> = emptyList(),
+    isRefreshingReleases: Boolean = false,
+    onRefreshReleases: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
@@ -329,7 +337,10 @@ fun AudioHubScreen(
                 onReturnToPrimary = onReturnToPrimary,
                 onConnectSpotify = onConnectSpotify,
                 onDisconnectSpotify = onDisconnectSpotify,
-                onToggleBookmark = onToggleBookmark
+                onToggleBookmark = onToggleBookmark,
+                liveSongs = liveSongs,
+                isRefreshingReleases = isRefreshingReleases,
+                onRefreshReleases = onRefreshReleases
             )
         } else {
             // Radio tab intentionally left completely unchanged as requested
@@ -361,7 +372,10 @@ private fun MusicLoungeScreen(
     onReturnToPrimary: () -> Unit,
     onConnectSpotify: () -> Unit,
     onDisconnectSpotify: () -> Unit,
-    onToggleBookmark: (MediaChannelItem, Boolean) -> Unit
+    onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
+    liveSongs: List<SongUpdateItem>,
+    isRefreshingReleases: Boolean,
+    onRefreshReleases: () -> Unit
 ) {
     val ytMusicVideos = MediaCatalog.youtubeMusicVideos
     var selectedYtId by remember { mutableStateOf(ytMusicVideos.first().id) }
@@ -514,10 +528,10 @@ private fun MusicLoungeScreen(
                         }
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                painter = painterResource(id = activeTrack.imageResId),
+                            SmartEditorialImage(
+                                imageUrl = activeTrack.imageUrl,
+                                fallbackResId = activeTrack.imageResId,
                                 contentDescription = activeTrack.title,
-                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(64.dp)
                                     .clip(RoundedCornerShape(12.dp))
@@ -721,6 +735,121 @@ private fun MusicLoungeScreen(
             }
         }
 
+        // Live New Song Releases (Nigeria & Global Charts — playable in-app previews)
+        if (liveSongs.isNotEmpty() || isRefreshingReleases) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "LIVE CHARTS • NIGERIA & GLOBAL",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "New Song Releases (${liveSongs.size})",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Tap any trending track to play its in-app audio preview instantly.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onRefreshReleases,
+                        modifier = Modifier.testTag("refresh_song_releases")
+                    ) {
+                        if (isRefreshingReleases) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = ForestGreen)
+                        } else {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh song releases", tint = ForestGreen)
+                        }
+                    }
+                }
+            }
+            if (liveSongs.isNotEmpty()) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(liveSongs, key = { it.id }) { song ->
+                            val isCurrent = audioState.currentTrack?.id == song.id
+                            val isPlayingNow = isCurrent && audioState.isPlaying
+                            Card(
+                                modifier = Modifier
+                                    .width(156.dp)
+                                    .clickable { onPlayTrack(song, liveSongs) }
+                                    .testTag("release_song_${song.id}"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+                                ),
+                                border = BorderStroke(
+                                    width = if (isCurrent) 1.5.dp else 1.dp,
+                                    color = if (isCurrent) WarmGold else MaterialTheme.colorScheme.outlineVariant
+                                )
+                            ) {
+                                Column {
+                                    SmartEditorialImage(
+                                        imageUrl = song.imageUrl,
+                                        fallbackResId = song.imageResId,
+                                        contentDescription = "${song.title} by ${song.artist}",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(142.dp)
+                                    )
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = song.releaseLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Icon(
+                                                imageVector = if (isPlayingNow) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                                contentDescription = null,
+                                                tint = ForestGreen,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = song.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = song.artist,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Playable Free Audio Library
         item {
             EditorialSectionHeader(
@@ -842,6 +971,9 @@ private fun MusicLoungeScreen(
 fun MoviesScreen(
     bookmarks: List<MediaBookmark>,
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
+    liveFilms: List<FilmReleaseItem> = emptyList(),
+    isRefreshingReleases: Boolean = false,
+    onRefreshReleases: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val allItems = BrandCatalog.moviesAndVideos
@@ -852,6 +984,7 @@ fun MoviesScreen(
     }
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
     var inspectedMovie by remember { mutableStateOf<MediaChannelItem?>(null) }
+    var inspectedFilm by remember { mutableStateOf<FilmReleaseItem?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -860,10 +993,102 @@ fun MoviesScreen(
     ) {
         item {
             EditorialSectionHeader(
-                eyebrow = "Cinema, Music & Live YouTube",
-                title = "Movies & Videos",
-                subtitle = "Tap any YouTube-powered card to watch right inside the app."
+                eyebrow = "Cinema, Trailers & Live YouTube",
+                title = "Movies & New Releases",
+                subtitle = "Watch trending 2026 film trailers and YouTube channels right inside the app."
             )
+        }
+        if (liveFilms.isNotEmpty() || isRefreshingReleases) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.Movie, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "New Film Releases (${liveFilms.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Tap any poster for synopsis & in-app trailer preview.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onRefreshReleases,
+                        modifier = Modifier.testTag("refresh_film_releases")
+                    ) {
+                        if (isRefreshingReleases) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = ForestGreen)
+                        } else {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh film releases", tint = ForestGreen)
+                        }
+                    }
+                }
+            }
+            if (liveFilms.isNotEmpty()) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(liveFilms, key = { it.id }) { film ->
+                            Card(
+                                modifier = Modifier
+                                    .width(152.dp)
+                                    .clickable { inspectedFilm = film }
+                                    .testTag("film_release_${film.id}"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column {
+                                    SmartEditorialImage(
+                                        imageUrl = film.posterUrl,
+                                        fallbackResId = R.drawable.img_cinema_reel,
+                                        contentDescription = film.title,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(210.dp)
+                                    )
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "#${film.rank} • ${film.genre}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = film.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = film.releaseDateLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1024,6 +1249,99 @@ fun MoviesScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (isSaved) "Remove from Watchlist" else "Save to Watchlist")
                 }
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+
+    inspectedFilm?.let { film ->
+        val asChannel = MediaChannelItem(
+            id = film.id,
+            type = MediaType.MOVIE,
+            title = film.title,
+            subtitle = "${film.director} • ${film.genre}",
+            scheduleOrTag = film.releaseDateLabel,
+            category = film.genre,
+            streamUrl = film.trailerUrl,
+            imageUrl = film.posterUrl
+        )
+        val isSaved = bookmarkedIds.contains(film.id)
+        ModalBottomSheet(
+            onDismissRequest = { inspectedFilm = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!film.trailerUrl.isNullOrBlank()) {
+                    InAppVideoPlayer(
+                        source = VideoSource.DirectStream(
+                            url = film.trailerUrl,
+                            title = film.title,
+                            subtitle = "${film.genre} • Trailer Preview",
+                            isLive = false
+                        )
+                    )
+                } else {
+                    SmartEditorialImage(
+                        imageUrl = film.posterUrl,
+                        fallbackResId = R.drawable.img_cinema_reel,
+                        contentDescription = film.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                }
+                Text(
+                    text = "#${film.rank} Chart Release • ${film.genre} • ${film.releaseDateLabel}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = film.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Director / Studio: ${film.director}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = film.summary,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Button(
+                    onClick = {
+                        onToggleBookmark(asChannel, isSaved)
+                        inspectedFilm = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (isSaved) "Remove from Watchlist" else "Save to Watchlist")
+                }
+                Text(
+                    text = "Film artwork & trailer preview via public iTunes Chart RSS.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(20.dp))
             }
         }

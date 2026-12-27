@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import com.google.firebase.FirebaseApp
 import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
@@ -79,12 +80,19 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val firebaseAvailable = remember(context) {
+        runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+    }
 
     var authMode by remember { mutableIntStateOf(0) } // 0=Sign In, 1=Register, 2=Recover
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(firebaseAvailable) {
+        if (!firebaseAvailable) {
+            errorMessage = "Account sign-in is unavailable because Firebase is not configured in this APK."
+            return@LaunchedEffect
+        }
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -314,7 +322,7 @@ fun AuthScreen(
                                     }
                                 )
                             },
-                            enabled = !isLoading,
+                            enabled = !isLoading && firebaseAvailable,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = WarmGold,
                                 contentColor = ForestGreenDeep

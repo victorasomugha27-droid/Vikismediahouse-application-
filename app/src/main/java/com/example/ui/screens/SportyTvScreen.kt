@@ -95,6 +95,9 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FullscreenVideoDialog
 import com.example.ui.components.InAppVideoPlayer
 import com.example.ui.components.LoadingStateCard
+import com.example.ui.components.OfflineStatusBanner
+import com.example.ui.components.SkeletonCompactRow
+import com.example.ui.components.SkeletonMediaCard
 import com.example.ui.components.SmartEditorialImage
 import com.example.ui.theme.Ivory
 import com.example.ui.theme.IvoryBright
@@ -131,12 +134,15 @@ fun SportyTvScreen(
     nbaTeams: List<LeagueTeamSummary>,
     nbaNewsState: TransferNewsState,
     follows: List<UserFollow>,
+    selectedLeagueTeams: List<LeagueTeamSummary> = emptyList(),
+    isLoadingLeagueTeams: Boolean = false,
     onRefresh: () -> Unit,
     onRefreshTransfers: () -> Unit,
     onRefreshNpfl: () -> Unit,
     onRefreshNba: () -> Unit,
     onLoadTable: (CompetitionInfo) -> Unit,
     onLoadLeaders: (CompetitionInfo) -> Unit,
+    onLoadLeagueTeams: (CompetitionInfo) -> Unit = {},
     onLoadMatchSummary: (SportyMatchItem) -> Unit,
     onDismissMatchSummary: () -> Unit,
     onOpenClubProfile: (CompetitionInfo, String, String, String?) -> Unit,
@@ -152,13 +158,16 @@ fun SportyTvScreen(
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // 0=Matches, 1=NPFL, 2=NBA, 3=Tables, 4=Stats, 5=Transfers, 6=Leagues, 7=Following
+    // 0=Matches, 1=NPFL, 2=NBA, 3=Tables, 4=Clubs, 5=Players, 6=Transfers, 7=Leagues, 8=Following
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSportFilter by remember { mutableStateOf<SportKind?>(null) }
     var selectedStatusFilter by remember { mutableStateOf(SportsStatusFilter.ALL) }
     var selectedLeagueCode by remember { mutableStateOf<String?>(null) }
     var selectedTableComp by remember {
         mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" })
+    }
+    var selectedClubsComp by remember {
+        mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "nga.1" })
     }
     var selectedLeadersComp by remember {
         mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" })
@@ -171,8 +180,13 @@ fun SportyTvScreen(
             onLoadTable(selectedTableComp)
         }
     }
-    LaunchedEffect(selectedTab, selectedLeadersComp.code) {
+    LaunchedEffect(selectedTab, selectedClubsComp.code) {
         if (selectedTab == 4) {
+            onLoadLeagueTeams(selectedClubsComp)
+        }
+    }
+    LaunchedEffect(selectedTab, selectedLeadersComp.code) {
+        if (selectedTab == 5) {
             onLoadLeaders(selectedLeadersComp)
         }
     }
@@ -273,8 +287,9 @@ fun SportyTvScreen(
                             1 -> onRefreshNpfl()
                             2 -> onRefreshNba()
                             3 -> onLoadTable(selectedTableComp)
-                            4 -> onLoadLeaders(selectedLeadersComp)
-                            5 -> onRefreshTransfers()
+                            4 -> onLoadLeagueTeams(selectedClubsComp)
+                            5 -> onLoadLeaders(selectedLeadersComp)
+                            6 -> onRefreshTransfers()
                         }
                     },
                     modifier = Modifier.testTag("sports_refresh_button")
@@ -293,7 +308,8 @@ fun SportyTvScreen(
             "NPFL",
             "NBA",
             "Tables",
-            "Stats",
+            "Clubs",
+            "Players",
             "Transfers",
             "Leagues (${SportyTvRepository.COMPETITIONS.size})",
             "Following (${follows.size})"
@@ -336,8 +352,9 @@ fun SportyTvScreen(
                     1 -> onRefreshNpfl()
                     2 -> onRefreshNba()
                     3 -> onLoadTable(selectedTableComp)
-                    4 -> onLoadLeaders(selectedLeadersComp)
-                    5 -> onRefreshTransfers()
+                    4 -> onLoadLeagueTeams(selectedClubsComp)
+                    5 -> onLoadLeaders(selectedLeadersComp)
+                    6 -> onRefreshTransfers()
                 }
             },
             modifier = Modifier.weight(1f)
@@ -412,6 +429,7 @@ fun SportyTvScreen(
                 3 -> TablesTabContent(
                     selectedComp = selectedTableComp,
                     tableState = tableState,
+                    allMatches = allMatches,
                     followedIds = followedIds,
                     onSelectComp = { selectedTableComp = it },
                     onOpenClub = { row ->
@@ -430,7 +448,27 @@ fun SportyTvScreen(
                     }
                 )
 
-                4 -> LeadersTabContent(
+                4 -> ClubsDirectoryTabContent(
+                    selectedComp = selectedClubsComp,
+                    teams = selectedLeagueTeams,
+                    isLoading = isLoadingLeagueTeams,
+                    followedIds = followedIds,
+                    onSelectComp = { selectedClubsComp = it },
+                    onOpenClub = onOpenClubProfile,
+                    onToggleFollow = { comp, team, followed ->
+                        onToggleFollow(
+                            team.teamId,
+                            FollowTargetType.TEAM,
+                            comp.sport,
+                            team.name,
+                            comp.shortName,
+                            team.logoUrl,
+                            followed
+                        )
+                    }
+                )
+
+                5 -> LeadersTabContent(
                     selectedComp = selectedLeadersComp,
                     leadersState = leadersState,
                     onSelectComp = { selectedLeadersComp = it },
@@ -439,9 +477,9 @@ fun SportyTvScreen(
                     }
                 )
 
-                5 -> TransfersTabContent(state = transferNewsState)
+                6 -> TransfersTabContent(state = transferNewsState)
 
-                6 -> CompetitionsTabContent(
+                7 -> CompetitionsTabContent(
                     followedIds = followedIds,
                     onToggleFollowLeague = { comp, followed ->
                         onToggleFollow(
@@ -471,7 +509,7 @@ fun SportyTvScreen(
                     }
                 )
 
-                7 -> FollowingTabContent(
+                8 -> FollowingTabContent(
                     follows = follows,
                     allMatches = allMatches,
                     onUnfollow = { f ->
@@ -485,7 +523,7 @@ fun SportyTvScreen(
                             true
                         )
                     },
-                    onBrowseCompetitions = { selectedTab = 6 },
+                    onBrowseCompetitions = { selectedTab = 7 },
                     onOpenMatch = {
                         detailMatch = it
                         onLoadMatchSummary(it)
@@ -668,8 +706,13 @@ private fun MatchesTabContent(
                 }
             }
 
+            if (scheduleState is SportyScheduleState.Error && filteredMatches.isNotEmpty()) {
+                item {
+                    OfflineStatusBanner(message = scheduleState.message)
+                }
+            }
             if (scheduleState is SportyScheduleState.Loading && filteredMatches.isEmpty()) {
-                item { LoadingStateCard("Syncing football & NBA scoreboards...") }
+                items(4) { SkeletonMediaCard() }
             } else if (scheduleState is SportyScheduleState.Error && filteredMatches.isEmpty()) {
                 item {
                     EmptyStateCard(
@@ -1206,6 +1249,7 @@ private fun CompetitionsTabContent(
 private fun TablesTabContent(
     selectedComp: CompetitionInfo,
     tableState: LeagueTableState?,
+    allMatches: List<SportyMatchItem>,
     followedIds: Set<String>,
     onSelectComp: (CompetitionInfo) -> Unit,
     onOpenClub: (LeagueStandingRow) -> Unit,
@@ -1235,17 +1279,11 @@ private fun TablesTabContent(
         }
 
         if (activeState == null || activeState.isLoading) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = SportsArenaNavy)
-                }
-            }
+            items(8) { SkeletonCompactRow() }
         } else if (!activeState.errorMessage.isNullOrBlank()) {
+            item {
+                OfflineStatusBanner(message = activeState.errorMessage)
+            }
             item {
                 EmptyStateCard(
                     title = "Table unavailable",
@@ -1274,6 +1312,18 @@ private fun TablesTabContent(
                 }
             }
             grouped.forEach { (groupName, rows) ->
+                if (selectedComp.sport == SportKind.FOOTBALL) {
+                    item(key = "grp_$groupName") {
+                        RichFootballStandingsTableCard(
+                            title = groupName.ifBlank { selectedComp.name },
+                            rows = rows,
+                            recentMatches = allMatches.filter { it.leagueCode == selectedComp.code },
+                            followedIds = followedIds,
+                            onOpenClub = onOpenClub,
+                            onToggleFollow = onToggleFollowTeam
+                        )
+                    }
+                } else {
                 item(key = "grp_$groupName") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1374,6 +1424,7 @@ private fun TablesTabContent(
                             }
                         }
                     }
+                }
                 }
             }
             if (activeState.note.isNotBlank()) {

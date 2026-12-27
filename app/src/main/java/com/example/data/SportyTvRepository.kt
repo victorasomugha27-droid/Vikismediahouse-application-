@@ -131,10 +131,20 @@ class SportyTvRepository(
                 runCatching { liveScoreRepository.fetchLiveAndUpcomingFixtures(defaultStreamUrl) }
                     .getOrDefault(emptyList())
             }
+            val sportsDbExtraJobs = COMPETITIONS
+                .filter { it.code in setOf("egy.1", "mar.1") }
+                .map { comp ->
+                    async {
+                        runCatching {
+                            TheSportsDbClient.fetchNextAndPastMatches(client, comp, defaultStreamUrl)
+                        }.getOrDefault(emptyList())
+                    }
+                }
             val combined = mutableListOf<SportyMatchItem>()
             combined.addAll(customMatches)
             combined.addAll(liveScoreJob.await())
             espnJobs.awaitAll().forEach { combined.addAll(it) }
+            sportsDbExtraJobs.awaitAll().forEach { combined.addAll(it) }
             combined
         }
 
@@ -142,7 +152,7 @@ class SportyTvRepository(
         if (fetched.isNotEmpty()) {
             val sorted = sortMatches(mergeAndDeduplicateMatches(fetched))
             val note = buildString {
-                append("LiveScore.com & ESPN schedules in local time (${TimeZone.getDefault().id}).")
+                append("LiveScore.com, ESPN & TheSportsDB schedules in local time (${TimeZone.getDefault().id}).")
                 if (customMatches.isNotEmpty()) {
                     append(" Custom feed active.")
                 }
@@ -201,7 +211,7 @@ class SportyTvRepository(
     }
 
     suspend fun fetchTeams(comp: CompetitionInfo): List<LeagueTeamSummary> = withContext(Dispatchers.IO) {
-        try {
+        val espnTeams = try {
             val url = "https://site.api.espn.com/apis/site/v2/sports/${comp.espnSportPath}/${comp.code}/teams?limit=40"
             val req = Request.Builder()
                 .url(url)
@@ -209,39 +219,45 @@ class SportyTvRepository(
                 .header("User-Agent", USER_AGENT)
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext emptyList()
-                val root = JSONObject(resp.body?.string().orEmpty())
-                val arr = root.optJSONArray("sports")
-                    ?.optJSONObject(0)
-                    ?.optJSONArray("leagues")
-                    ?.optJSONObject(0)
-                    ?.optJSONArray("teams") ?: return@withContext emptyList()
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val t = arr.optJSONObject(i)?.optJSONObject("team") ?: continue
-                        val rawId = t.optString("id").ifBlank { continue }
-                        val name = t.optString("displayName", t.optString("name")).trim()
-                        if (name.isBlank()) continue
-                        val logo = t.optJSONArray("logos")?.optJSONObject(0)?.optString("href")
-                            ?.takeIf { LiveNewsRepository.isSafeHttpUrl(it) }
-                        add(
-                            LeagueTeamSummary(
-                                teamId = "${comp.code}_$rawId",
-                                rawId = rawId,
-                                name = name,
-                                abbr = t.optString("abbreviation", name.take(3).uppercase(Locale.US)),
-                                location = t.optString("location", comp.countryOrScope),
-                                logoUrl = logo,
-                                colorHex = t.optString("color"),
-                                leagueCode = comp.code
+                if (!resp.isSuccessful) emptyList()
+                else {
+                    val root = JSONObject(resp.body?.string().orEmpty())
+                    val arr = root.optJSONArray("sports")
+                        ?.optJSONObject(0)
+                        ?.optJSONArray("leagues")
+                        ?.optJSONObject(0)
+                        ?.optJSONArray("teams") ?: return@use emptyList()
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val t = arr.optJSONObject(i)?.optJSONObject("team") ?: continue
+                            val rawId = t.optString("id").ifBlank { continue }
+                            val name = t.optString("displayName", t.optString("name")).trim()
+                            if (name.isBlank()) continue
+                            val logo = t.optJSONArray("logos")?.optJSONObject(0)?.optString("href")
+                                ?.takeIf { LiveNewsRepository.isSafeHttpUrl(it) }
+                            add(
+                                LeagueTeamSummary(
+                                    teamId = "${comp.code}_$rawId",
+                                    rawId = rawId,
+                                    name = name,
+                                    abbr = t.optString("abbreviation", name.take(3).uppercase(Locale.US)),
+                                    location = t.optString("location", comp.countryOrScope),
+                                    logoUrl = logo,
+                                    colorHex = t.optString("color"),
+                                    leagueCode = comp.code
+                                )
                             )
-                        )
-                    }
-                }.sortedBy { it.name }
+                        }
+                    }.sortedBy { it.name }
+                }
             }
         } catch (_: Exception) {
             emptyList()
         }
+        if (espnTeams.isNotEmpty()) return@withContext espnTeams
+        val tsdbTeams = TheSportsDbClient.fetchTeams(client, comp)
+        if (tsdbTeams.isNotEmpty()) return@withContext tsdbTeams
+        if (comp.code == "nga.1") TheSportsDbClient.fallbackNpflTeams() else emptyList()
     }
 
     suspend fun fetchStandings(comp: CompetitionInfo): LeagueTableState = withContext(Dispatchers.IO) {
@@ -256,6 +272,26 @@ class SportyTvRepository(
                 }
             )
         }
+        // For Egypt PL & Morocco Botola Pro: optional API_FOOTBALL_KEY first, then zero-key TheSportsDB public feed
+        if (comp.code in setOf("egy.1", "mar.1")) {
+            val apiFootball = fetchApiFootballStandings(comp)
+            if (apiFootball != null) {
+                saveStandingsCache(comp.code, apiFootball.rows)
+                return@withContext apiFootball
+            }
+            val tsdb = TheSportsDbClient.fetchStandings(client, comp)
+            if (tsdb != null) {
+                saveStandingsCache(comp.code, tsdb.rows)
+                return@withContext tsdb
+            }
+            return@withContext loadCachedStandings(comp) ?: LeagueTableState(
+                leagueCode = comp.code,
+                leagueName = comp.name,
+                sport = comp.sport,
+                rows = emptyList(),
+                note = "TheSportsDB public standings for ${comp.name} are temporarily rate-limited or unavailable. Pull to refresh, or optionally add API_FOOTBALL_KEY later."
+            )
+        }
         val url = "https://site.api.espn.com/apis/v2/sports/${comp.espnSportPath}/${comp.code}/standings"
         try {
             val req = Request.Builder()
@@ -265,13 +301,18 @@ class SportyTvRepository(
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
+                    val tsdbFallback = TheSportsDbClient.fetchStandings(client, comp)
+                    if (tsdbFallback != null) {
+                        saveStandingsCache(comp.code, tsdbFallback.rows)
+                        return@withContext tsdbFallback
+                    }
                     return@withContext loadCachedStandings(comp)
                         ?: LeagueTableState(
                             leagueCode = comp.code,
                             leagueName = comp.name,
                             sport = comp.sport,
                             rows = emptyList(),
-                            note = "Standings for ${comp.name} are currently unavailable from the public scoreboard feed."
+                            note = "Standings for ${comp.name} are currently unavailable from public feeds."
                         )
                 }
                 val raw = resp.body?.string().orEmpty()
@@ -290,27 +331,39 @@ class SportyTvRepository(
                         }
                     )
                 } else {
-                    loadCachedStandings(comp)
-                        ?: LeagueTableState(
-                            leagueCode = comp.code,
-                            leagueName = comp.name,
-                            sport = comp.sport,
-                            rows = emptyList(),
-                            note = comp.availabilityNote.ifBlank {
-                                "No standings rows available for ${comp.name} right now."
-                            }
-                        )
+                    val tsdbFallback = TheSportsDbClient.fetchStandings(client, comp)
+                    if (tsdbFallback != null) {
+                        saveStandingsCache(comp.code, tsdbFallback.rows)
+                        tsdbFallback
+                    } else {
+                        loadCachedStandings(comp)
+                            ?: LeagueTableState(
+                                leagueCode = comp.code,
+                                leagueName = comp.name,
+                                sport = comp.sport,
+                                rows = emptyList(),
+                                note = comp.availabilityNote.ifBlank {
+                                    "No standings rows available for ${comp.name} right now."
+                                }
+                            )
+                    }
                 }
             }
         } catch (_: Exception) {
-            loadCachedStandings(comp)
-                ?: LeagueTableState(
-                    leagueCode = comp.code,
-                    leagueName = comp.name,
-                    sport = comp.sport,
-                    rows = emptyList(),
-                    errorMessage = "Could not load ${comp.name} table. Check your connection and retry."
-                )
+            val tsdbFallback = TheSportsDbClient.fetchStandings(client, comp)
+            if (tsdbFallback != null) {
+                saveStandingsCache(comp.code, tsdbFallback.rows)
+                tsdbFallback
+            } else {
+                loadCachedStandings(comp)
+                    ?: LeagueTableState(
+                        leagueCode = comp.code,
+                        leagueName = comp.name,
+                        sport = comp.sport,
+                        rows = emptyList(),
+                        errorMessage = "Could not load ${comp.name} table. Check your connection and retry."
+                    )
+            }
         }
     }
 
@@ -361,6 +414,9 @@ class SportyTvRepository(
                     )
                 } else {
                     val rank = statsMap["rank"]?.toIntOrNull() ?: (i + 1)
+                    val noteObj = entry.optJSONObject("note")
+                    val zoneColor = noteObj?.optString("color").orEmpty()
+                    val zoneDesc = noteObj?.optString("description").orEmpty()
                     rows.add(
                         LeagueStandingRow(
                             rank = rank,
@@ -374,7 +430,12 @@ class SportyTvRepository(
                             losses = statsMap["losses"] ?: "0",
                             goalDiffOrPct = statsMap["pointDifferential"] ?: "0",
                             pointsOrGb = statsMap["points"] ?: "0",
-                            groupLabel = groupLabel
+                            groupLabel = groupLabel,
+                            goalsFor = statsMap["pointsFor"] ?: "0",
+                            goalsAgainst = statsMap["pointsAgainst"] ?: "0",
+                            form = statsMap["form"].orEmpty(),
+                            zoneColorHex = zoneColor,
+                            zoneLabel = zoneDesc
                         )
                     )
                 }
@@ -413,11 +474,85 @@ class SportyTvRepository(
                         put("goalDiffOrPct", r.goalDiffOrPct)
                         put("pointsOrGb", r.pointsOrGb)
                         put("groupLabel", r.groupLabel)
+                        put("goalsFor", r.goalsFor)
+                        put("goalsAgainst", r.goalsAgainst)
+                        put("form", r.form)
+                        put("zoneColorHex", r.zoneColorHex)
+                        put("zoneLabel", r.zoneLabel)
                     }
                 )
             }
             File(tablesCacheDir, "${code.replace('.', '_')}.json").writeText(arr.toString())
         } catch (_: Exception) {
+        }
+    }
+
+    private fun fetchApiFootballStandings(comp: CompetitionInfo): LeagueTableState? {
+        val key = BuildConfig.API_FOOTBALL_KEY.trim()
+        if (key.isBlank() || key.startsWith("MY_", true)) return null
+        val leagueId = when (comp.code) {
+            "egy.1" -> 233
+            "mar.1" -> 200
+            "nga.1" -> 399
+            "rsa.1" -> 288
+            "caf.champions" -> 12
+            "caf.confed" -> 20
+            else -> return null
+        }
+        return try {
+            val req = Request.Builder()
+                .url("https://v3.football.api-sports.io/standings?league=$leagueId&season=2025")
+                .header("x-apisports-key", key)
+                .header("User-Agent", USER_AGENT)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val root = JSONObject(resp.body?.string().orEmpty())
+                val standingsArr = root.optJSONArray("response")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("league")
+                    ?.optJSONArray("standings")
+                    ?.optJSONArray(0) ?: return null
+                val rows = buildList {
+                    for (i in 0 until standingsArr.length()) {
+                        val s = standingsArr.optJSONObject(i) ?: continue
+                        val team = s.optJSONObject("team") ?: continue
+                        val all = s.optJSONObject("all") ?: continue
+                        val goals = all.optJSONObject("goals")
+                        val gf = goals?.optInt("for", 0) ?: 0
+                        val ga = goals?.optInt("against", 0) ?: 0
+                        val gd = s.optInt("goalsDiff", gf - ga)
+                        add(
+                            LeagueStandingRow(
+                                rank = s.optInt("rank", i + 1),
+                                teamId = "${comp.code}_${team.optInt("id")}",
+                                teamName = team.optString("name"),
+                                teamAbbr = team.optString("name").take(3).uppercase(Locale.US),
+                                logoUrl = team.optString("logo").takeIf { LiveNewsRepository.isSafeHttpUrl(it) },
+                                played = all.optInt("played", 0).toString(),
+                                wins = all.optInt("win", 0).toString(),
+                                draws = all.optInt("draw", 0).toString(),
+                                losses = all.optInt("lose", 0).toString(),
+                                goalDiffOrPct = if (gd > 0) "+$gd" else gd.toString(),
+                                pointsOrGb = s.optInt("points", 0).toString(),
+                                goalsFor = gf.toString(),
+                                goalsAgainst = ga.toString(),
+                                form = s.optString("form"),
+                                zoneLabel = s.optString("description")
+                            )
+                        )
+                    }
+                }
+                if (rows.isEmpty()) null else LeagueTableState(
+                    leagueCode = comp.code,
+                    leagueName = comp.name,
+                    sport = comp.sport,
+                    rows = rows,
+                    note = "Live standings via API-Football v3 (${rows.size} clubs)."
+                )
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -440,7 +575,12 @@ class SportyTvRepository(
                     losses = obj.optString("losses"),
                     goalDiffOrPct = obj.optString("goalDiffOrPct"),
                     pointsOrGb = obj.optString("pointsOrGb"),
-                    groupLabel = obj.optString("groupLabel")
+                    groupLabel = obj.optString("groupLabel"),
+                    goalsFor = obj.optString("goalsFor", "0"),
+                    goalsAgainst = obj.optString("goalsAgainst", "0"),
+                    form = obj.optString("form", ""),
+                    zoneColorHex = obj.optString("zoneColorHex", ""),
+                    zoneLabel = obj.optString("zoneLabel", "")
                 )
             }
             if (list.isEmpty()) null else LeagueTableState(
@@ -761,6 +901,48 @@ class SportyTvRepository(
                 regionGroup = "Nigeria & Africa",
                 countryOrScope = "Africa",
                 supportsStandings = true
+            ),
+            CompetitionInfo(
+                code = "caf.confed",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "CAF Confederation Cup",
+                shortName = "CAF CC",
+                regionGroup = "Nigeria & Africa",
+                countryOrScope = "Africa",
+                supportsStandings = true
+            ),
+            CompetitionInfo(
+                code = "rsa.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "South African PSL",
+                shortName = "SA PSL",
+                regionGroup = "Nigeria & Africa",
+                countryOrScope = "South Africa",
+                supportsStandings = true
+            ),
+            CompetitionInfo(
+                code = "egy.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Egyptian Premier League",
+                shortName = "Egypt PL",
+                regionGroup = "Nigeria & Africa",
+                countryOrScope = "Egypt",
+                supportsStandings = true,
+                availabilityNote = "Powered by TheSportsDB public feed (no API key required). Optional API_FOOTBALL_KEY adds extended stats."
+            ),
+            CompetitionInfo(
+                code = "mar.1",
+                espnSportPath = "soccer",
+                sport = SportKind.FOOTBALL,
+                name = "Moroccan Botola Pro",
+                shortName = "Botola Pro",
+                regionGroup = "Nigeria & Africa",
+                countryOrScope = "Morocco",
+                supportsStandings = true,
+                availabilityNote = "Powered by TheSportsDB public feed (no API key required). Optional API_FOOTBALL_KEY adds extended stats."
             ),
             // Major European Leagues (ALL LIVE TABLES VERIFIED!)
             CompetitionInfo(

@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ClubProfileState
 import com.example.data.CompetitionInfo
+import com.example.data.DiscoverRepository
 import com.example.data.EnquiryCategory
+import com.example.data.ExtractionUiState
 import com.example.data.FollowTargetType
 import com.example.data.FootballMatchCenterRepository
 import com.example.data.LeagueLeadersState
@@ -16,6 +18,7 @@ import com.example.data.LiveReleasesState
 import com.example.data.MatchDetailSummary
 import com.example.data.MatchStatus
 import com.example.data.MediaBookmark
+import com.example.data.MediaExtractorRepository
 import com.example.data.MediaType
 import com.example.data.NewsroomClient
 import com.example.data.NewsroomFeedState
@@ -33,6 +36,9 @@ import com.example.data.UserFollow
 import com.example.data.UserNotification
 import com.example.data.UserProfile
 import com.example.data.VikisRepository
+import com.example.media.DownloadItem
+import com.example.media.DownloadManagerService
+import com.example.ui.screens.DiscoverUiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -54,6 +60,9 @@ class VikisViewModel(
     private val matchCenterRepository: FootballMatchCenterRepository,
     private val partnerMarketplaceRepository: PartnerMarketplaceRepository,
     private val releasesRepository: ReleasesRepository,
+    private val discoverRepository: DiscoverRepository,
+    private val mediaExtractorRepository: MediaExtractorRepository,
+    private val downloadManagerService: DownloadManagerService,
     val currentUserId: String,
     initialDisplayName: String,
     initialEmail: String?,
@@ -150,6 +159,23 @@ class VikisViewModel(
     private val _liveReleasesState = MutableStateFlow(LiveReleasesState(isRefreshing = true))
     val liveReleasesState: StateFlow<LiveReleasesState> = _liveReleasesState.asStateFlow()
 
+    private val _selectedLeagueTeams = MutableStateFlow<List<LeagueTeamSummary>>(emptyList())
+    val selectedLeagueTeams: StateFlow<List<LeagueTeamSummary>> = _selectedLeagueTeams.asStateFlow()
+
+    private val _isLoadingLeagueTeams = MutableStateFlow(false)
+    val isLoadingLeagueTeams: StateFlow<Boolean> = _isLoadingLeagueTeams.asStateFlow()
+
+    private val _discoverState = MutableStateFlow<DiscoverUiState>(DiscoverUiState.Loading)
+    val discoverState: StateFlow<DiscoverUiState> = _discoverState.asStateFlow()
+
+    private val _extractionState = MutableStateFlow<ExtractionUiState>(ExtractionUiState.Idle)
+    val extractionState: StateFlow<ExtractionUiState> = _extractionState.asStateFlow()
+
+    val downloads: StateFlow<List<DownloadItem>> = downloadManagerService.downloads
+
+    val isExtractorBackendConfigured: Boolean
+        get() = mediaExtractorRepository.isBackendConfigured
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
@@ -237,6 +263,90 @@ class VikisViewModel(
         // Load dedicated NPFL & NBA hubs (standings, teams, news & transfers)
         refreshNpflHub()
         refreshNbaHub()
+        // Pre-populate Discover & Watch hub with open public media & trailers
+        searchDiscover("")
+    }
+
+    fun searchDiscover(query: String) {
+        viewModelScope.launch {
+            val prev = _discoverState.value as? DiscoverUiState.Loaded
+            _discoverState.value = if (prev != null) {
+                prev.copy(isRefreshing = true)
+            } else {
+                DiscoverUiState.Loading
+            }
+            runCatching { discoverRepository.discover(query) }
+                .onSuccess { res ->
+                    _discoverState.value = DiscoverUiState.Loaded(
+                        items = res.items,
+                        note = res.note,
+                        isRefreshing = false
+                    )
+                }
+                .onFailure { e ->
+                    _discoverState.value = DiscoverUiState.Error(
+                        message = e.localizedMessage ?: "Could not search media right now.",
+                        cachedItems = prev?.items.orEmpty()
+                    )
+                }
+        }
+    }
+
+    fun extractMediaUrl(url: String) {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) {
+            _extractionState.value = ExtractionUiState.Error("Paste a media or webpage link first.")
+            return
+        }
+        viewModelScope.launch {
+            _extractionState.value = ExtractionUiState.Extracting
+            mediaExtractorRepository.extract(trimmed)
+                .onSuccess { result ->
+                    _extractionState.value = ExtractionUiState.Success(result)
+                }
+                .onFailure { err ->
+                    _extractionState.value = ExtractionUiState.Error(
+                        err.localizedMessage ?: "No direct downloadable media found on that link.",
+                        needsBackendHint = !mediaExtractorRepository.isBackendConfigured
+                    )
+                }
+        }
+    }
+
+    fun clearExtraction() {
+        _extractionState.value = ExtractionUiState.Idle
+    }
+
+    fun enqueueDownload(title: String, url: String, mimeType: String, quality: String) {
+        downloadManagerService.enqueueDownload(
+            title = title,
+            url = url,
+            mimeType = mimeType,
+            qualityLabel = quality
+        )
+        _statusMessage.value = "Added \"$title\" to In-App Downloads."
+    }
+
+    fun pauseDownload(id: String) = downloadManagerService.pauseDownload(id)
+    fun resumeDownload(id: String) = downloadManagerService.resumeDownload(id)
+    fun retryDownload(id: String) = downloadManagerService.retryDownload(id)
+    fun deleteDownload(id: String) = downloadManagerService.deleteDownload(id)
+
+    fun exportDownloadToGallery(id: String) {
+        viewModelScope.launch {
+            downloadManagerService.exportToDeviceMediaStore(id)
+                .onSuccess { msg -> _statusMessage.value = msg }
+                .onFailure { err -> _statusMessage.value = err.localizedMessage ?: "Could not save file to device." }
+        }
+    }
+
+    fun loadLeagueTeams(comp: CompetitionInfo) {
+        viewModelScope.launch {
+            _isLoadingLeagueTeams.value = true
+            _selectedLeagueTeams.value = runCatching { sportyTvRepository.fetchTeams(comp) }
+                .getOrDefault(emptyList())
+            _isLoadingLeagueTeams.value = false
+        }
     }
 
     fun refreshReleases() {

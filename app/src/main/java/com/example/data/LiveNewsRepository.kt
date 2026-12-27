@@ -29,7 +29,9 @@ private data class RssSource(
     val name: String,
     val url: String,
     val category: String,
-    val maxItems: Int = 35
+    val maxItems: Int = 35,
+    val defaultRegion: String = "",
+    val allowTextOnly: Boolean = false
 )
 
 data class CachedNewsResult(
@@ -39,9 +41,10 @@ data class CachedNewsResult(
 )
 
 /**
- * Fetches ONLY real, verified news stories that carry genuine publisher photographs
- * (direct RSS media/thumbnail/content images or ESPN JSON article photos).
- * Zero illustrative placeholder images are ever substituted into newsroom stories.
+ * Multi-tier news aggregator (up to 1,000 cached stories/day):
+ * - Direct-image RSS/JSON feeds carry verified publisher photographs (zero illustrative placeholders).
+ * - Google News RSS regional/category queries expand Abia State, Nigeria & International coverage
+ *   with clean text-only cards when a feed item does not include a direct image URL.
  */
 class LiveNewsRepository(
     context: Context,
@@ -102,8 +105,27 @@ class LiveNewsRepository(
         RssSource("Vanguard Sports", "https://www.vanguardngr.com/category/sports/feed/", "Sports", 30),
         RssSource("Vanguard NPFL", "https://www.vanguardngr.com/tag/npfl/feed/", "Sports", 25),
         RssSource("Daily Post NPFL", "https://dailypost.ng/tag/npfl/feed/", "Sports", 25),
-        RssSource("Daily Post Transfers", "https://dailypost.ng/tag/transfer/feed/", "Sports", 25),
-        RssSource("Premium Times Sports", "https://www.premiumtimesng.com/category/sports/feed", "Sports", 25)
+        RssSource("Daily Post Transfers", "https://dailypost.ng/tag/transfer/feed/", "Sports", 25, "Nigeria"),
+        RssSource("Premium Times Sports", "https://www.premiumtimesng.com/category/sports/feed", "Sports", 25, "Nigeria"),
+
+        // Google News RSS — Abia State (local depth, clean text-only cards when no image attached)
+        RssSource("Google News • Abia", "https://news.google.com/rss/search?q=Abia+State+OR+Umuahia+OR+Aba+Nigeria&hl=en-NG&gl=NG&ceid=NG:en", "Abia State", 60, "Abia State", true),
+        RssSource("Google News • Abia Sports", "https://news.google.com/rss/search?q=Enyimba+OR+%22Abia+Warriors%22+NPFL&hl=en-NG&gl=NG&ceid=NG:en", "Sports", 35, "Abia State", true),
+        RssSource("Google News • Abia Politics", "https://news.google.com/rss/search?q=Abia+State+politics+OR+%22Alex+Otti%22+OR+Umuahia&hl=en-NG&gl=NG&ceid=NG:en", "Politics", 35, "Abia State", true),
+
+        // Google News RSS — Nigeria multi-category
+        RssSource("Google News • NG Politics", "https://news.google.com/rss/search?q=Nigeria+politics+government+assembly&hl=en-NG&gl=NG&ceid=NG:en", "Politics", 45, "Nigeria", true),
+        RssSource("Google News • NG Economy", "https://news.google.com/rss/search?q=Nigeria+economy+CBN+inflation+naira&hl=en-NG&gl=NG&ceid=NG:en", "Economy", 45, "Nigeria", true),
+        RssSource("Google News • NG Business", "https://news.google.com/rss/search?q=Nigeria+business+market+investment&hl=en-NG&gl=NG&ceid=NG:en", "Business", 40, "Nigeria", true),
+        RssSource("Google News • NG Entertainment", "https://news.google.com/rss/search?q=Nigeria+Afrobeats+Nollywood+music+entertainment&hl=en-NG&gl=NG&ceid=NG:en", "Entertainment", 45, "Nigeria", true),
+        RssSource("Google News • NG Sports", "https://news.google.com/rss/search?q=NPFL+OR+%22Super+Eagles%22+Nigeria+football&hl=en-NG&gl=NG&ceid=NG:en", "Sports", 45, "Nigeria", true),
+        RssSource("Google News • NG Lifestyle", "https://news.google.com/rss/search?q=Nigeria+lifestyle+fashion+health+travel&hl=en-NG&gl=NG&ceid=NG:en", "Lifestyle", 35, "Nigeria", true),
+
+        // Google News RSS — International multi-category
+        RssSource("Google News • World Politics", "https://news.google.com/rss/search?q=world+politics+diplomacy+election&hl=en-US&gl=US&ceid=US:en", "Politics", 40, "International", true),
+        RssSource("Google News • Global Economy", "https://news.google.com/rss/search?q=global+economy+markets+central+bank&hl=en-US&gl=US&ceid=US:en", "Economy", 40, "International", true),
+        RssSource("Google News • World Sports", "https://news.google.com/rss/search?q=Champions+League+OR+Premier+League+OR+NBA+latest&hl=en-US&gl=US&ceid=US:en", "Sports", 45, "International", true),
+        RssSource("Google News • Global Lifestyle", "https://news.google.com/rss/search?q=lifestyle+wellness+culture+travel+trends&hl=en-US&gl=US&ceid=US:en", "Lifestyle", 30, "International", true)
     )
 
     private fun realImageEditorialArchive(): List<NewsroomArticle> {
@@ -121,7 +143,8 @@ class LiveNewsRepository(
                     },
                     authorName = art.authorName.ifBlank { art.sourceName.ifBlank { "Viki’s Newsroom" } },
                     authorRole = art.authorRole.ifBlank { "Reported News" },
-                    kind = ArticleKind.REPORTED_NEWS
+                    kind = ArticleKind.REPORTED_NEWS,
+                    regionScope = art.regionScope.ifBlank { inferRegionScope(art.title, art.category, art.sourceName) }
                 )
             }
     }
@@ -142,14 +165,16 @@ class LiveNewsRepository(
                 val title = obj.optString("title").trim()
                 val sourceUrl = obj.optString("sourceUrl").trim()
                 val imgUrl = obj.optString("imageUrl").trim().takeIf { isValidNewsPhotoUrl(it) }
-                if (title.isEmpty() || !isSafeHttpUrl(sourceUrl) || imgUrl == null) continue
-                val category = obj.optString("category", "Current Affairs")
-                val epochMs = obj.optLong("publishedEpochMs", 0L)
                 val sourceName = obj.optString("sourceName")
+                val category = obj.optString("category", "Current Affairs")
+                if (title.isEmpty() || !isSafeHttpUrl(sourceUrl)) continue
+                val epochMs = obj.optLong("publishedEpochMs", 0L)
                 val kind = runCatching {
                     ArticleKind.valueOf(obj.optString("kind", ArticleKind.REPORTED_NEWS.name))
                 }.getOrDefault(ArticleKind.REPORTED_NEWS)
                 if (kind == ArticleKind.DEMO_SLOT) continue
+                val savedRegion = obj.optString("regionScope").trim()
+                    .ifBlank { inferRegionScope(title, category, sourceName) }
                 list.add(
                     NewsroomArticle(
                         id = obj.optString("id").ifBlank { stableId(sourceUrl, title) },
@@ -163,7 +188,7 @@ class LiveNewsRepository(
                         imageUrl = imgUrl,
                         imageIsLogo = obj.optBoolean("imageIsLogo", false),
                         imageSource = obj.optString("imageSource", sourceName),
-                        imageCredit = obj.optString("imageCredit", "Photo: ${sourceName.ifBlank { "Publisher" }}"),
+                        imageCredit = if (imgUrl != null) obj.optString("imageCredit", "Photo: ${sourceName.ifBlank { "Publisher" }}") else "",
                         authorName = obj.optString("authorName", sourceName.ifBlank { "Staff Reporter" }),
                         authorRole = obj.optString("authorRole", kind.label),
                         publishedLabel = formatRelativeDate(epochMs),
@@ -171,7 +196,8 @@ class LiveNewsRepository(
                         readTime = obj.optString("readTime", "3 min read"),
                         isLiveFetched = obj.optBoolean("isLiveFetched", true),
                         kind = kind,
-                        isDemoSlot = false
+                        isDemoSlot = false,
+                        regionScope = savedRegion
                     )
                 )
             }
@@ -256,7 +282,8 @@ class LiveNewsRepository(
                                 publishedEpochMs = pubMs,
                                 readTime = "3 min read",
                                 isLiveFetched = true,
-                                kind = ArticleKind.REPORTED_NEWS
+                                kind = ArticleKind.REPORTED_NEWS,
+                                regionScope = "International"
                             )
                         )
                     }
@@ -390,7 +417,8 @@ class LiveNewsRepository(
                                 publishedEpochMs = pubMs,
                                 readTime = "3 min read",
                                 isLiveFetched = true,
-                                kind = ArticleKind.REPORTED_NEWS
+                                kind = ArticleKind.REPORTED_NEWS,
+                                regionScope = inferRegionScope(title, "Current Affairs", srcName)
                             )
                         )
                     }
@@ -474,11 +502,11 @@ class LiveNewsRepository(
                             ?: extractFirstImageUrl(rawContent)
                         val verifiedImg = candidateImg?.takeIf { isValidNewsPhotoUrl(it) }
 
-                        // STRICT: Skip any story that lacks a real verified photograph
-                        if (cleanTitle.isNotBlank() && isSafeHttpUrl(cleanLink) && verifiedImg != null) {
+                        // Direct-image feeds require a real photo; Google News RSS allows clean text-only cards
+                        if (cleanTitle.isNotBlank() && isSafeHttpUrl(cleanLink) && (verifiedImg != null || source.allowTextOnly)) {
                             val plainDesc = stripHtml(desc.ifBlank { rawContent })
                                 .replace(Regex("\\s+"), " ")
-                                .take(440)
+                                .take(520)
                                 .trim()
                             val epochMs = parseDateToEpoch(pubDate)
                             val displaySource = itemSourceName.ifBlank { source.name }
@@ -489,33 +517,37 @@ class LiveNewsRepository(
                                 lowerTitle.startsWith("editorial:") -> ArticleKind.EDITORIAL
                                 else -> ArticleKind.REPORTED_NEWS
                             }
+                            val resolvedRegion = source.defaultRegion.ifBlank {
+                                inferRegionScope(cleanTitle, source.category, displaySource)
+                            }
                             val body = buildString {
                                 if (plainDesc.isNotBlank() && !plainDesc.equals(cleanTitle, true)) {
                                     append(plainDesc).append("\n\n")
                                 }
-                                append("Open the original report below for the full article.\n\n")
+                                append("Reported by ").append(displaySource).append(".\n\n")
                                 append("Credit: ").append(displaySource)
                             }
                             articles.add(
                                 NewsroomArticle(
                                     id = stableId(cleanLink, cleanTitle),
                                     title = cleanTitle,
-                                    summary = plainDesc.ifBlank { "Latest ${source.category.lowercase(Locale.US)} report from $displaySource." },
+                                    summary = plainDesc.ifBlank { "Latest ${source.category.lowercase(Locale.US)} update from $displaySource." },
                                     fullBody = body,
                                     category = source.category,
                                     sourceName = displaySource,
                                     sourceUrl = cleanLink,
                                     imageResId = null,
-                                    imageUrl = upgradeBbcOrThumbUrl(verifiedImg),
-                                    imageSource = displaySource,
-                                    imageCredit = "Photo: $displaySource",
+                                    imageUrl = verifiedImg?.let { upgradeBbcOrThumbUrl(it) },
+                                    imageSource = if (verifiedImg != null) displaySource else "",
+                                    imageCredit = if (verifiedImg != null) "Photo: $displaySource" else "",
                                     authorName = cleanAuthor,
                                     authorRole = detectedKind.label,
                                     publishedLabel = formatRelativeDate(epochMs),
                                     publishedEpochMs = epochMs,
                                     readTime = "3 min read",
                                     isLiveFetched = true,
-                                    kind = detectedKind
+                                    kind = detectedKind,
+                                    regionScope = resolvedRegion
                                 )
                             )
                         }
@@ -533,7 +565,6 @@ class LiveNewsRepository(
         try {
             val arr = JSONArray()
             articles.take(MAX_CACHED_ARTICLES).forEach { art ->
-                if (!isValidNewsPhotoUrl(art.imageUrl)) return@forEach
                 arr.put(
                     JSONObject().apply {
                         put("id", art.id)
@@ -543,7 +574,7 @@ class LiveNewsRepository(
                         put("category", art.category)
                         put("sourceName", art.sourceName)
                         put("sourceUrl", art.sourceUrl)
-                        put("imageUrl", art.imageUrl)
+                        put("imageUrl", art.imageUrl ?: "")
                         put("imageIsLogo", art.imageIsLogo)
                         put("imageSource", art.imageSource)
                         put("imageCredit", art.imageCredit)
@@ -555,6 +586,7 @@ class LiveNewsRepository(
                         put("isLiveFetched", art.isLiveFetched)
                         put("kind", art.kind.name)
                         put("isDemoSlot", false)
+                        put("regionScope", art.regionScope.ifBlank { inferRegionScope(art.title, art.category, art.sourceName) })
                     }
                 )
             }
@@ -569,9 +601,25 @@ class LiveNewsRepository(
     }
 
     companion object {
-        private const val CACHE_FILENAME = "news_cache_v3_real_photos.json"
-        private const val MAX_CACHED_ARTICLES = 900
+        private const val CACHE_FILENAME = "news_cache_v4_multi_tier.json"
+        private const val MAX_CACHED_ARTICLES = 1000
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+
+        fun inferRegionScope(title: String, category: String, sourceName: String): String {
+            val hay = "$title $category $sourceName".lowercase(Locale.US)
+            return when {
+                hay.contains("abia") || hay.contains("umuahia") || hay.contains("aba ") ||
+                    hay.contains("enyimba") || hay.contains("alex otti") || hay.contains("ikpeazu") ||
+                    hay.contains("ohafia") || hay.contains("arochukwu") || hay.contains("ukwa") -> "Abia State"
+                hay.contains("nigeria") || hay.contains("lagos") || hay.contains("abuja") ||
+                    hay.contains("punch") || hay.contains("vanguard") || hay.contains("daily post") ||
+                    hay.contains("channels tv") || hay.contains("premium times") || hay.contains("bellanaija") ||
+                    hay.contains("techcabal") || hay.contains("npfl") || hay.contains("super eagles") ||
+                    hay.contains("nollywood") || hay.contains("afrobeats") || hay.contains("naira") ||
+                    hay.contains("cbn") -> "Nigeria"
+                else -> "International"
+            }
+        }
 
         fun mergeDeduplicateAndSort(
             primary: List<NewsroomArticle>,
@@ -585,28 +633,34 @@ class LiveNewsRepository(
 
             fun tryAdd(article: NewsroomArticle) {
                 if (article.isDemoSlot || article.kind == ArticleKind.DEMO_SLOT) return
-                val realImg = article.imageUrl?.takeIf { isValidNewsPhotoUrl(it) } ?: return
+                val realImg = article.imageUrl?.takeIf { isValidNewsPhotoUrl(it) }
                 val normUrl = article.sourceUrl.trim().lowercase(Locale.US).substringBefore("?")
                 val normTitle = article.title.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ")
-                val normImg = realImg.lowercase(Locale.US).substringBefore("?")
 
                 if (seenIds.contains(article.id)) return
                 if (normUrl.isNotBlank() && article.isLiveFetched && seenUrls.contains(normUrl)) return
                 if (normTitle.length > 18 && seenTitles.contains(normTitle)) return
-                // Deduplicate identical images so no two news cards show the exact same photo
-                if (!seenImages.add(normImg)) return
+                if (realImg != null) {
+                    val normImg = realImg.lowercase(Locale.US).substringBefore("?")
+                    if (!seenImages.add(normImg)) return
+                }
 
                 seenIds.add(article.id)
                 if (normUrl.isNotBlank() && article.isLiveFetched) seenUrls.add(normUrl)
                 if (normTitle.length > 18) seenTitles.add(normTitle)
 
+                val region = article.regionScope.ifBlank {
+                    inferRegionScope(article.title, article.category, article.sourceName)
+                }
+
                 out.add(
                     article.copy(
                         imageUrl = realImg,
                         imageResId = null,
-                        imageCredit = article.imageCredit.ifBlank {
-                            "Photo: ${article.sourceName.ifBlank { "Publisher" }}"
-                        }
+                        imageCredit = if (realImg != null) {
+                            article.imageCredit.ifBlank { "Photo: ${article.sourceName.ifBlank { "Publisher" }}" }
+                        } else "",
+                        regionScope = region
                     )
                 )
             }
@@ -616,8 +670,9 @@ class LiveNewsRepository(
 
             return out.sortedWith(
                 compareByDescending<NewsroomArticle> { it.publishedEpochMs }
+                    .thenByDescending { it.imageUrl != null }
                     .thenByDescending { it.isLiveFetched }
-            )
+            ).take(MAX_CACHED_ARTICLES)
         }
 
         fun isValidNewsPhotoUrl(url: String?): Boolean {

@@ -26,6 +26,10 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhoneIphone
@@ -91,95 +95,148 @@ fun MoreHubScreen(
     onNavigateNotifications: () -> Unit,
     onNavigateAccount: () -> Unit,
     onNavigateRadio: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    themeModeLabel: String = "System",
+    onToggleTheme: (() -> Unit)? = null,
+    onNavigateDiscover: (() -> Unit)? = null,
+    onNavigateDownloader: (() -> Unit)? = null,
+    onNavigateAudio: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showIosGuide by remember { mutableStateOf(false) }
-    val items = listOf(
-        MoreMenuItem(
-            id = "marketplace",
-            title = "Marketplace",
-            subtitle = "Shop goods from UgoJuli Shoe Hub & Janey Royal Collections",
-            icon = Icons.Filled.Storefront,
-            onClick = onNavigateMarketplace
-        ),
-        MoreMenuItem(
+    val items = buildList {
+        if (onToggleTheme != null) {
+            add(
+                MoreMenuItem(
+                    id = "theme_toggle",
+                    title = "Appearance: $themeModeLabel",
+                    subtitle = "Tap to toggle between Light Mode and Dark Mode",
+                    icon = Icons.Filled.DarkMode,
+                    onClick = onToggleTheme
+                )
+            )
+        }
+        if (onNavigateAudio != null) {
+            add(
+                MoreMenuItem(
+                    id = "audio_music",
+                    title = "Music Lounge & Free Audio",
+                    subtitle = "In-app audio player with Spotify fallback & latest releases",
+                    icon = Icons.Filled.LibraryMusic,
+                    onClick = onNavigateAudio
+                )
+            )
+        }
+        if (onNavigateDiscover != null) {
+            add(
+                MoreMenuItem(
+                    id = "discover",
+                    title = "Discover & Watch Hub",
+                    subtitle = "In-app live games, trailers, films & open downloads",
+                    icon = Icons.Filled.Explore,
+                    onClick = onNavigateDiscover
+                )
+            )
+        }
+        if (onNavigateDownloader != null) {
+            add(
+                MoreMenuItem(
+                    id = "downloader",
+                    title = "Media Downloader & Library",
+                    subtitle = "Paste links, choose quality & manage offline downloads",
+                    icon = Icons.Filled.Download,
+                    onClick = onNavigateDownloader
+                )
+            )
+        }
+        add(
+            MoreMenuItem(
+                id = "marketplace",
+                title = "Marketplace",
+                subtitle = "Shop goods from UgoJuli Shoe Hub & Janey Royal Collections",
+                icon = Icons.Filled.Storefront,
+                onClick = onNavigateMarketplace
+            )
+        )
+        add(MoreMenuItem(
             id = "services",
             title = "Service Place",
             subtitle = "${BrandCatalog.marketplaceOfferings.size} filming, PR, jingles, digital & local business services",
             icon = Icons.Filled.Campaign,
             onClick = onNavigateServices
-        ),
-        MoreMenuItem(
+        ))
+        add(MoreMenuItem(
             id = "jobs",
             title = "Job Offers",
             subtitle = "Media, broadcast, newsroom, tech, sales & creative roles",
             icon = Icons.Filled.Work,
             onClick = onNavigateJobs
-        ),
-        MoreMenuItem(
+        ))
+        add(MoreMenuItem(
             id = "radio_ads",
             title = "Radio Advert (Don FM 103.7 & Ikoro 93.3 FM)",
             subtitle = "Book jingles, live mentions, Igbo notices & combo packages",
             icon = Icons.Filled.Podcasts,
             onClick = onNavigateRadioAds
-        ),
-        MoreMenuItem(
+        ))
+        add(MoreMenuItem(
             id = "sporty_tv",
             title = "Sports Hub",
             subtitle = "Live Football & NBA scores, fixtures, tables & highlights",
             icon = Icons.Filled.SportsSoccer,
             onClick = onNavigateSporty
-        ),
-        MoreMenuItem(
+        ))
+        add(MoreMenuItem(
             id = "movies",
             title = "Movies & News Videos",
             subtitle = "${BrandCatalog.moviesAndVideos.size} news briefings, documentaries & short films",
             icon = Icons.Filled.Movie,
             onClick = onNavigateMovies
-        ),
-        MoreMenuItem(
+        ))
+        add(MoreMenuItem(
             id = "radio",
             title = "Radio Stations",
             subtitle = "Live talk, trade updates & cultural shows",
             icon = Icons.Filled.Podcasts,
             onClick = onNavigateRadio
-        ),
-        MoreMenuItem(
+        ))
+        add(MoreMenuItem(
             id = "notifications",
             title = "Notifications & Preferences",
             subtitle = "In-app alerts inbox and category toggles",
             badge = if (unreadCount > 0) "$unreadCount" else null,
             icon = Icons.Filled.Notifications,
             onClick = onNavigateNotifications
-        ),
-        MoreMenuItem(
+        ))
+        add(MoreMenuItem(
             id = "account",
             title = "Account & Membership",
             subtitle = "1-month trial, ₦2,000/mo plan, saved items & status",
             icon = Icons.Filled.AccountCircle,
             onClick = onNavigateAccount
-        ),
-        MoreMenuItem(
+        ))
+        add(MoreMenuItem(
             id = "ios_web_access",
             title = "iOS / iPhone & Web Access",
             subtitle = "Add Viki’s Media House to iPhone/iPad Home Screen via Safari",
             icon = Icons.Filled.PhoneIphone,
             onClick = { showIosGuide = true }
-        ),
-        MoreMenuItem(
-            id = "whatsapp",
-            title = "WhatsApp Support Desk",
-            subtitle = "Direct subscription & payment enquiries (+234 901 713 4610)",
-            icon = Icons.Filled.Chat,
-            onClick = {
-                openExternalUrl(
-                    context,
-                    BrandCatalog.buildWhatsAppUrl("Hello Viki's Media House, I have an enquiry.")
-                )
-            }
+        ))
+        add(
+            MoreMenuItem(
+                id = "whatsapp",
+                title = "WhatsApp Support Desk",
+                subtitle = "Direct subscription & payment enquiries (+234 901 713 4610)",
+                icon = Icons.Filled.Chat,
+                onClick = {
+                    openExternalUrl(
+                        context,
+                        BrandCatalog.buildWhatsAppUrl("Hello Viki's Media House, I have an enquiry.")
+                    )
+                }
+            )
         )
-    )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),

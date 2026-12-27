@@ -18,20 +18,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +48,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +65,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.ArticleKind
 import com.example.data.EditorialArticlesCatalog
 import com.example.data.LiveNewsRepository
@@ -73,9 +73,9 @@ import com.example.data.NewsroomArticle
 import com.example.data.NewsroomFeedState
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.EmptyStateCard
-import com.example.ui.components.LoadingStateCard
+import com.example.ui.components.OfflineStatusBanner
+import com.example.ui.components.SkeletonMediaCard
 import com.example.ui.components.SmartEditorialImage
-import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.SportsBadgeBlue
@@ -83,7 +83,18 @@ import com.example.ui.theme.SportsEditorialGold
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.WarmGold
 
-private const val NEWS_PAGE_SIZE = 24
+private const val NEWS_PAGE_SIZE = 25
+private val LOCATION_SCOPES = listOf("All", "Abia State", "Nigeria", "International")
+private val CATEGORY_TABS = listOf(
+    "Trending",
+    "Politics",
+    "Economy",
+    "Business",
+    "Entertainment",
+    "Sports",
+    "Lifestyle",
+    "Editorials"
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,11 +106,13 @@ fun NewsroomScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableStateOf("All") }
+    var selectedRegion by remember { mutableStateOf("All") }
+    var selectedTab by remember { mutableStateOf("Trending") }
     var searchQuery by remember { mutableStateOf("") }
-    var visibleCount by remember(selectedTab, searchQuery) { mutableIntStateOf(NEWS_PAGE_SIZE) }
+    var visibleCount by remember(selectedRegion, selectedTab, searchQuery) { mutableIntStateOf(NEWS_PAGE_SIZE) }
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
     var readingArticle by remember { mutableStateOf<NewsroomArticle?>(null) }
+    val listState = rememberLazyListState()
 
     val shareArticle: (NewsroomArticle) -> Unit = { article ->
         val shareText = buildString {
@@ -109,7 +122,6 @@ fun NewsroomScreen(
             }
             if (article.summary.isNotBlank()) append("\n\n").append(article.summary)
             if (article.sourceName.isNotBlank()) append("\n\nSource: ").append(article.sourceName)
-            if (article.sourceUrl.isNotBlank()) append("\n").append(article.sourceUrl)
         }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -132,41 +144,72 @@ fun NewsroomScreen(
     val isRefreshing = (newsroomState as? NewsroomFeedState.Loaded)?.isRefreshing == true
 
     val allArticles = remember(rawArticles) {
-        rawArticles.filter {
-            !it.isDemoSlot &&
-                it.kind != ArticleKind.DEMO_SLOT &&
-                LiveNewsRepository.isValidNewsPhotoUrl(it.imageUrl)
-        }
+        rawArticles.filter { !it.isDemoSlot && it.kind != ArticleKind.DEMO_SLOT }
+    }
+    val photoStoryCount = remember(allArticles) {
+        allArticles.count { LiveNewsRepository.isValidNewsPhotoUrl(it.imageUrl) }
     }
     val editorialCount = remember(allArticles) {
         allArticles.count { it.kind == ArticleKind.EDITORIAL || it.kind == ArticleKind.OPINION }
     }
-    val liveCount = remember(allArticles) {
-        allArticles.count { it.kind == ArticleKind.REPORTED_NEWS }
-    }
 
-    val filteredArticles = remember(selectedTab, searchQuery, allArticles) {
+    val filteredArticles = remember(selectedRegion, selectedTab, searchQuery, allArticles) {
         val q = searchQuery.trim().lowercase()
         allArticles.filter { art ->
-            val matchesTab = EditorialArticlesCatalog.matchesFilterTab(art, selectedTab)
+            val region = art.regionScope.ifBlank {
+                LiveNewsRepository.inferRegionScope(art.title, art.category, art.sourceName)
+            }
+            val matchesRegion = selectedRegion == "All" || region.equals(selectedRegion, ignoreCase = true)
+            val matchesTab = when (selectedTab) {
+                "Trending" -> true
+                "Editorials" -> art.kind == ArticleKind.EDITORIAL || art.kind == ArticleKind.OPINION
+                "Politics" -> art.category.equals("Politics", true) ||
+                    art.title.contains("politic", true) || art.title.contains("governor", true) ||
+                    art.title.contains("senate", true) || art.title.contains("election", true) ||
+                    art.title.contains("president", true) || art.title.contains("tinubu", true) ||
+                    art.title.contains("assembly", true) || art.title.contains("minister", true)
+                "Economy" -> art.category.equals("Economy", true) ||
+                    art.title.contains("econom", true) || art.title.contains("inflation", true) ||
+                    art.title.contains("naira", true) || art.title.contains("cbn", true) ||
+                    art.title.contains("tariff", true) || art.title.contains("gdp", true) ||
+                    art.title.contains("interest rate", true) || art.title.contains("budget", true)
+                else -> EditorialArticlesCatalog.matchesFilterTab(art, selectedTab)
+            }
             val matchesQuery = q.isEmpty() ||
                 art.title.lowercase().contains(q) ||
                 art.summary.lowercase().contains(q) ||
                 art.authorName.lowercase().contains(q) ||
                 art.sourceName.lowercase().contains(q) ||
-                art.category.lowercase().contains(q)
-            matchesTab && matchesQuery
+                art.category.lowercase().contains(q) ||
+                region.lowercase().contains(q)
+            matchesRegion && matchesTab && matchesQuery
         }
     }
 
     val pagedArticles = remember(filteredArticles, visibleCount) {
         filteredArticles.take(visibleCount)
     }
-    val leadStory = remember(pagedArticles, searchQuery, selectedTab) {
-        if (searchQuery.isBlank() && selectedTab == "All") pagedArticles.firstOrNull { !it.isDemoSlot } else null
+    val leadStory = remember(pagedArticles, searchQuery, selectedTab, selectedRegion) {
+        if (searchQuery.isBlank() && selectedTab == "Trending" && selectedRegion == "All") {
+            pagedArticles.firstOrNull { LiveNewsRepository.isValidNewsPhotoUrl(it.imageUrl) }
+        } else null
     }
     val gridArticles = remember(pagedArticles, leadStory) {
         if (leadStory != null) pagedArticles.filter { it.id != leadStory.id } else pagedArticles
+    }
+
+    // Infinite scroll auto-pagination when user nears the bottom of the feed
+    val shouldLoadMore by remember(filteredArticles.size, visibleCount) {
+        derivedStateOf {
+            val totalItems = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            totalItems > 6 && lastVisible >= totalItems - 4 && visibleCount < filteredArticles.size
+        }
+    }
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) {
+            visibleCount = (visibleCount + NEWS_PAGE_SIZE).coerceAtMost(filteredArticles.size)
+        }
     }
 
     PullToRefreshBox(
@@ -178,9 +221,10 @@ fun NewsroomScreen(
             val isWide = maxWidth >= 680.dp
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
                     Row(
@@ -217,8 +261,8 @@ fun NewsroomScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        NewsMetricChip("${allArticles.size}", "Stories", ForestGreen, Modifier.weight(1f))
-                        NewsMetricChip("$liveCount", "Reported", ForestGreenDeep, Modifier.weight(1f))
+                        NewsMetricChip("${allArticles.size}", "Cached", ForestGreen, Modifier.weight(1f))
+                        NewsMetricChip("$photoStoryCount", "With Photo", ForestGreenDeep, Modifier.weight(1f))
                         NewsMetricChip("$editorialCount", "Editorials", SportsEditorialGold, Modifier.weight(1f))
                     }
                 }
@@ -249,22 +293,39 @@ fun NewsroomScreen(
 
                 if (newsroomState is NewsroomFeedState.Error) {
                     item {
-                        Text(
-                            text = newsroomState.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
+                        OfflineStatusBanner(
+                            message = newsroomState.message,
+                            onRetry = onRefresh
                         )
                     }
                 }
 
-                if (newsroomState is NewsroomFeedState.Loading && rawArticles.isEmpty()) {
-                    item { LoadingStateCard("Syncing verified photo stories from Abia, Nigeria & World media...") }
-                }
-
-                // Beat & Editorial Tabs
+                // Location Scope Filter Bar
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(EditorialArticlesCatalog.newsroomFilterTabs) { tab ->
+                        items(LOCATION_SCOPES) { region ->
+                            FilterChip(
+                                selected = selectedRegion == region,
+                                onClick = { selectedRegion = region },
+                                leadingIcon = if (region != "All") {
+                                    { Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                } else null,
+                                label = { Text(region) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = ForestGreenDeep,
+                                    selectedLabelColor = WarmGold,
+                                    selectedLeadingIconColor = WarmGold
+                                ),
+                                modifier = Modifier.testTag("news_region_${region.lowercase().replace(" ", "_")}")
+                            )
+                        }
+                    }
+                }
+
+                // Category Filter Bar
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(CATEGORY_TABS) { tab ->
                             FilterChip(
                                 selected = selectedTab == tab,
                                 onClick = { selectedTab = tab },
@@ -277,6 +338,10 @@ fun NewsroomScreen(
                             )
                         }
                     }
+                }
+
+                if (newsroomState is NewsroomFeedState.Loading && rawArticles.isEmpty()) {
+                    items(4) { SkeletonMediaCard() }
                 }
 
                 if (filteredArticles.isEmpty()) {
@@ -385,23 +450,25 @@ fun NewsroomScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SmartEditorialImage(
-                    imageUrl = article.imageUrl,
-                    fallbackResId = article.imageResId ?: R.drawable.img_abia_newsroom,
-                    contentDescription = article.title,
-                    isLogo = article.imageIsLogo,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(228.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                )
-                if (article.imageCredit.isNotBlank()) {
-                    Text(
-                        text = article.imageCredit,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (LiveNewsRepository.isValidNewsPhotoUrl(article.imageUrl)) {
+                    SmartEditorialImage(
+                        imageUrl = article.imageUrl,
+                        fallbackResId = null,
+                        contentDescription = article.title,
+                        isLogo = article.imageIsLogo,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(228.dp)
+                            .clip(RoundedCornerShape(14.dp))
                     )
+                    if (article.imageCredit.isNotBlank()) {
+                        Text(
+                            text = article.imageCredit,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -484,18 +551,18 @@ fun NewsroomScreen(
                         Text("Share", maxLines = 1)
                     }
                 }
-                if (!article.isDemoSlot && article.sourceUrl.startsWith("https://")) {
-                    Button(
-                        onClick = { openExternalUrl(context, article.sourceUrl) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                if (article.sourceName.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Open Original Source (${article.sourceName.ifBlank { "Publisher" }})",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = "In-app reader • Original attribution: ${article.sourceName}" +
+                                if (article.regionScope.isNotBlank()) " (${article.regionScope})" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
@@ -538,25 +605,28 @@ private fun EditorialStoryCard(
         )
     ) {
         Column {
-            // Pure verified publisher photograph — zero overlay labels, zero illustrative placeholders
-            SmartEditorialImage(
-                imageUrl = article.imageUrl,
-                fallbackResId = null,
-                contentDescription = article.title,
-                isLogo = article.imageIsLogo,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isLead) 232.dp else 178.dp)
-            )
+            val hasPhoto = LiveNewsRepository.isValidNewsPhotoUrl(article.imageUrl)
+            if (hasPhoto) {
+                // Pure verified publisher photograph — zero overlay labels, zero illustrative placeholders
+                SmartEditorialImage(
+                    imageUrl = article.imageUrl,
+                    fallbackResId = null,
+                    contentDescription = article.title,
+                    isLogo = article.imageIsLogo,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isLead) 232.dp else 178.dp)
+                )
+            }
             Column(
                 modifier = Modifier.padding(
                     start = 14.dp,
-                    top = 8.dp,
+                    top = if (hasPhoto) 8.dp else 14.dp,
                     bottom = 12.dp,
                     end = 6.dp
                 )
             ) {
-                if (article.imageCredit.isNotBlank()) {
+                if (hasPhoto && article.imageCredit.isNotBlank()) {
                     Text(
                         text = article.imageCredit,
                         style = MaterialTheme.typography.labelSmall,

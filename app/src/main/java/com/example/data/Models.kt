@@ -303,7 +303,8 @@ data class NewsroomArticle(
     val isEditorialPreview: Boolean = false,
     val isLiveFetched: Boolean = false,
     val kind: ArticleKind = ArticleKind.REPORTED_NEWS,
-    val isDemoSlot: Boolean = false
+    val isDemoSlot: Boolean = false,
+    val regionScope: String = ""
 )
 
 sealed interface NewsroomFeedState {
@@ -392,7 +393,12 @@ data class LeagueStandingRow(
     val losses: String,
     val goalDiffOrPct: String,
     val pointsOrGb: String,
-    val groupLabel: String = ""
+    val groupLabel: String = "",
+    val goalsFor: String = "0",
+    val goalsAgainst: String = "0",
+    val form: String = "",
+    val zoneColorHex: String = "",
+    val zoneLabel: String = ""
 )
 
 data class LeagueTableState(

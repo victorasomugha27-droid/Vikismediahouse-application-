@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -19,13 +20,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -80,19 +87,25 @@ import androidx.navigation.compose.rememberNavController
 import coil.Coil
 import coil.ImageLoader
 import com.example.auth.signOutUser
+import com.example.data.AppThemeMode
 import com.example.data.AudioSource
 import com.example.data.BrandCatalog
+import com.example.data.DiscoverRepository
 import com.example.data.FootballMatchCenterRepository
 import com.example.data.LiveNewsRepository
+import com.example.data.MediaExtractorRepository
 import com.example.data.MediaType
 import com.example.data.NewsSyncWorker
 import com.example.data.NewsroomClient
 import com.example.data.PartnerMarketplaceRepository
 import com.example.data.ReleasesRepository
 import com.example.data.SportyTvRepository
+import com.example.data.ThemePreferences
 import com.example.data.UiState
 import com.example.data.VikisRepository
 import com.example.media.AudioPlayerController
+import com.example.media.DownloadManagerService
+import com.example.media.DownloadStatus
 import com.example.media.SpotifyAuthAndClient
 import com.example.ui.VikisViewModel
 import com.example.ui.components.BrandEmblem
@@ -103,6 +116,8 @@ import okhttp3.OkHttpClient
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AudioHubScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.DiscoverWatchScreen
+import com.example.ui.screens.DownloaderScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MarketplaceScreen
 import com.example.ui.screens.MoreHubScreen
@@ -124,6 +139,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 private object AppRoutes {
     const val HOME = "home"
+    const val DISCOVER = "discover"
+    const val DOWNLOADER = "downloader"
+    const val DOWNLOADS_LIBRARY = "downloads_library"
     const val TV = "tv"
     const val SPORTY_TV = "sporty_tv"
     const val NEWS = "news"
@@ -148,17 +166,18 @@ private data class TopLevelDestination(
 
 private val topLevelDestinations = listOf(
     TopLevelDestination(AppRoutes.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home),
-    TopLevelDestination(AppRoutes.NEWS, "News", Icons.Filled.Newspaper, Icons.Outlined.Newspaper),
-    TopLevelDestination(AppRoutes.SPORTY_TV, "Sports", Icons.Filled.SportsSoccer, Icons.Outlined.SportsSoccer),
-    TopLevelDestination(AppRoutes.AUDIO_MUSIC, "Audio", Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic),
-    TopLevelDestination(AppRoutes.MORE, "More", Icons.Filled.GridView, Icons.Outlined.GridView)
+    TopLevelDestination(AppRoutes.DISCOVER, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore),
+    TopLevelDestination(AppRoutes.DOWNLOADER, "Download", Icons.Filled.Download, Icons.Outlined.Download),
+    TopLevelDestination(AppRoutes.SPORTY_TV, "Football", Icons.Filled.SportsSoccer, Icons.Outlined.SportsSoccer),
+    TopLevelDestination(AppRoutes.NEWS, "News", Icons.Filled.Newspaper, Icons.Outlined.Newspaper)
 )
 
 private val railDestinations = listOf(
     TopLevelDestination(AppRoutes.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home),
+    TopLevelDestination(AppRoutes.DISCOVER, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore),
+    TopLevelDestination(AppRoutes.DOWNLOADER, "Download", Icons.Filled.Download, Icons.Outlined.Download),
+    TopLevelDestination(AppRoutes.SPORTY_TV, "Football", Icons.Filled.SportsSoccer, Icons.Outlined.SportsSoccer),
     TopLevelDestination(AppRoutes.NEWS, "News", Icons.Filled.Newspaper, Icons.Outlined.Newspaper),
-    TopLevelDestination(AppRoutes.SPORTY_TV, "Sports", Icons.Filled.SportsSoccer, Icons.Outlined.SportsSoccer),
-    TopLevelDestination(AppRoutes.TV, "TV", Icons.Filled.LiveTv, Icons.Outlined.LiveTv),
     TopLevelDestination(AppRoutes.AUDIO_MUSIC, "Audio", Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic),
     TopLevelDestination(AppRoutes.MORE, "More", Icons.Filled.GridView, Icons.Outlined.GridView)
 )
@@ -187,8 +206,23 @@ class MainActivity : ComponentActivity() {
                 .build()
         )
         setContent {
-            VikisMediaTheme {
-                VikisMediaRoot()
+            val themePrefs = remember { ThemePreferences(applicationContext) }
+            val themeMode by themePrefs.themeMode.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
+            val useDarkTheme = when (themeMode) {
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+            val scope = rememberCoroutineScope()
+            VikisMediaTheme(darkTheme = useDarkTheme) {
+                VikisMediaRoot(
+                    isDarkTheme = useDarkTheme,
+                    themeModeLabel = themeMode.label,
+                    onToggleTheme = {
+                        val next = if (useDarkTheme) AppThemeMode.LIGHT else AppThemeMode.DARK
+                        scope.launch { themePrefs.setThemeMode(next) }
+                    }
+                )
             }
         }
     }
@@ -202,7 +236,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun VikisMediaRoot() {
+private fun VikisMediaRoot(
+    isDarkTheme: Boolean,
+    themeModeLabel: String,
+    onToggleTheme: () -> Unit
+) {
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -220,14 +258,24 @@ private fun VikisMediaRoot() {
         )
     } else {
         key(user.uid) {
-            AuthenticatedVikisShell(user = user)
+            AuthenticatedVikisShell(
+                user = user,
+                isDarkTheme = isDarkTheme,
+                themeModeLabel = themeModeLabel,
+                onToggleTheme = onToggleTheme
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthenticatedVikisShell(user: FirebaseUser) {
+private fun AuthenticatedVikisShell(
+    user: FirebaseUser,
+    isDarkTheme: Boolean,
+    themeModeLabel: String,
+    onToggleTheme: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -249,6 +297,9 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                     matchCenterRepository = FootballMatchCenterRepository(app),
                     partnerMarketplaceRepository = PartnerMarketplaceRepository(app),
                     releasesRepository = ReleasesRepository(app),
+                    discoverRepository = DiscoverRepository(),
+                    mediaExtractorRepository = MediaExtractorRepository(),
+                    downloadManagerService = DownloadManagerService(app),
                     currentUserId = user.uid,
                     initialDisplayName = user.displayName ?: "Viki Member",
                     initialEmail = user.email,
@@ -274,6 +325,11 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val nbaTableState by viewModel.nbaTableState.collectAsStateWithLifecycle()
     val nbaTeams by viewModel.nbaTeams.collectAsStateWithLifecycle()
     val nbaNewsState by viewModel.nbaNewsState.collectAsStateWithLifecycle()
+    val selectedLeagueTeams by viewModel.selectedLeagueTeams.collectAsStateWithLifecycle()
+    val isLoadingLeagueTeams by viewModel.isLoadingLeagueTeams.collectAsStateWithLifecycle()
+    val discoverState by viewModel.discoverState.collectAsStateWithLifecycle()
+    val extractionState by viewModel.extractionState.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val newsroomState by viewModel.newsroomState.collectAsStateWithLifecycle()
     val sportyScheduleState by viewModel.sportyScheduleState.collectAsStateWithLifecycle()
     val partnerMarketplaceState by viewModel.partnerMarketplaceState.collectAsStateWithLifecycle()
@@ -287,6 +343,9 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
     val enquiries = (enquiriesState as? UiState.Success)?.data.orEmpty()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val unreadCount = remember(notifications) { notifications.count { !it.read } }
+    val activeDownloadsCount = remember(downloads) {
+        downloads.count { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED }
+    }
 
     val spotifyClient = remember(context) { SpotifyAuthAndClient(context) }
     val spotifyState by spotifyClient.state.collectAsStateWithLifecycle()
@@ -357,14 +416,20 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
         AppRoutes.RADIO_ADS,
         AppRoutes.NOTIFICATIONS,
         AppRoutes.ACCOUNT,
-        AppRoutes.AUDIO_RADIO
+        AppRoutes.AUDIO_MUSIC,
+        AppRoutes.AUDIO_RADIO,
+        AppRoutes.MORE,
+        AppRoutes.DOWNLOADS_LIBRARY
     )
 
     val topBarTitle = when (currentRoute) {
         AppRoutes.HOME -> BrandCatalog.BRAND_NAME
+        AppRoutes.DISCOVER -> "Discover & Watch"
+        AppRoutes.DOWNLOADER -> "Media Downloader"
+        AppRoutes.DOWNLOADS_LIBRARY -> "In-App Downloads"
         AppRoutes.TV -> "Viki’s TV"
-        AppRoutes.SPORTY_TV -> "Sports Hub"
-        AppRoutes.NEWS -> "Newsroom"
+        AppRoutes.SPORTY_TV -> "Football & Sports"
+        AppRoutes.NEWS -> "News Hub"
         AppRoutes.AUDIO_MUSIC -> "Music Lounge & Radio"
         AppRoutes.AUDIO_RADIO -> "Radio Stations"
         AppRoutes.MORE -> "More Desks"
@@ -419,6 +484,26 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                         )
                     },
                     actions = {
+                        IconButton(
+                            onClick = onToggleTheme,
+                            modifier = Modifier.testTag("top_bar_theme_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                contentDescription = if (isDarkTheme) "Switch to light mode" else "Switch to dark mode",
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { navController.navigate(AppRoutes.MORE) },
+                            modifier = Modifier.testTag("top_bar_more")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.GridView,
+                                contentDescription = "More desks (Audio, Radio, Marketplace, Account)",
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                         IconButton(
                             onClick = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                             modifier = Modifier.testTag("top_bar_notifications")
@@ -565,6 +650,55 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) }
                                 )
                             }
+                            composable(AppRoutes.DISCOVER) {
+                                DiscoverWatchScreen(
+                                    discoverState = discoverState,
+                                    sportyScheduleState = sportyScheduleState,
+                                    activeDownloadsCount = activeDownloadsCount,
+                                    onSearch = { viewModel.searchDiscover(it) },
+                                    onDownloadItem = { title, url, mime, quality ->
+                                        viewModel.enqueueDownload(title, url, mime, quality)
+                                    },
+                                    onOpenDownloadsLibrary = {
+                                        navController.navigate(AppRoutes.DOWNLOADS_LIBRARY)
+                                    },
+                                    onOpenFootballHub = { navigateTopLevel(AppRoutes.SPORTY_TV) }
+                                )
+                            }
+                            composable(AppRoutes.DOWNLOADER) {
+                                DownloaderScreen(
+                                    initialTab = 0,
+                                    extractionState = extractionState,
+                                    downloads = downloads,
+                                    isBackendConfigured = viewModel.isExtractorBackendConfigured,
+                                    onExtractUrl = { viewModel.extractMediaUrl(it) },
+                                    onStartDownload = { title, url, mime, quality ->
+                                        viewModel.enqueueDownload(title, url, mime, quality)
+                                    },
+                                    onPauseDownload = { viewModel.pauseDownload(it) },
+                                    onResumeDownload = { viewModel.resumeDownload(it) },
+                                    onRetryDownload = { viewModel.retryDownload(it) },
+                                    onDeleteDownload = { viewModel.deleteDownload(it) },
+                                    onExportToGallery = { viewModel.exportDownloadToGallery(it) }
+                                )
+                            }
+                            composable(AppRoutes.DOWNLOADS_LIBRARY) {
+                                DownloaderScreen(
+                                    initialTab = 2,
+                                    extractionState = extractionState,
+                                    downloads = downloads,
+                                    isBackendConfigured = viewModel.isExtractorBackendConfigured,
+                                    onExtractUrl = { viewModel.extractMediaUrl(it) },
+                                    onStartDownload = { title, url, mime, quality ->
+                                        viewModel.enqueueDownload(title, url, mime, quality)
+                                    },
+                                    onPauseDownload = { viewModel.pauseDownload(it) },
+                                    onResumeDownload = { viewModel.resumeDownload(it) },
+                                    onRetryDownload = { viewModel.retryDownload(it) },
+                                    onDeleteDownload = { viewModel.deleteDownload(it) },
+                                    onExportToGallery = { viewModel.exportDownloadToGallery(it) }
+                                )
+                            }
                             composable(AppRoutes.SPORTY_TV) {
                                 SportyTvScreen(
                                     scheduleState = sportyScheduleState,
@@ -580,12 +714,15 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                                     nbaTeams = nbaTeams,
                                     nbaNewsState = nbaNewsState,
                                     follows = follows,
+                                    selectedLeagueTeams = selectedLeagueTeams,
+                                    isLoadingLeagueTeams = isLoadingLeagueTeams,
                                     onRefresh = { viewModel.refreshSportySchedule() },
                                     onRefreshTransfers = { viewModel.refreshTransferNews() },
                                     onRefreshNpfl = { viewModel.refreshNpflHub() },
                                     onRefreshNba = { viewModel.refreshNbaHub() },
                                     onLoadTable = { viewModel.loadLeagueTable(it) },
                                     onLoadLeaders = { viewModel.loadLeagueLeaders(it) },
+                                    onLoadLeagueTeams = { viewModel.loadLeagueTeams(it) },
                                     onLoadMatchSummary = { viewModel.loadMatchSummary(it) },
                                     onDismissMatchSummary = { viewModel.clearMatchSummary() },
                                     onOpenClubProfile = { comp, teamId, teamName, logoUrl ->
@@ -823,7 +960,12 @@ private fun AuthenticatedVikisShell(user: FirebaseUser) {
                             composable(AppRoutes.MORE) {
                                 MoreHubScreen(
                                     unreadCount = unreadCount,
-                                    onNavigateSporty = { navController.navigate(AppRoutes.SPORTY_TV) },
+                                    themeModeLabel = themeModeLabel,
+                                    onToggleTheme = onToggleTheme,
+                                    onNavigateDiscover = { navigateTopLevel(AppRoutes.DISCOVER) },
+                                    onNavigateDownloader = { navigateTopLevel(AppRoutes.DOWNLOADER) },
+                                    onNavigateAudio = { navController.navigate(AppRoutes.AUDIO_MUSIC) },
+                                    onNavigateSporty = { navigateTopLevel(AppRoutes.SPORTY_TV) },
                                     onNavigateMovies = { navController.navigate(AppRoutes.MOVIES) },
                                     onNavigateMarketplace = { navController.navigate(AppRoutes.MARKETPLACE) },
                                     onNavigateServices = { navController.navigate(AppRoutes.SERVICES) },

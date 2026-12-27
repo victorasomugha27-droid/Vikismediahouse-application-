@@ -133,6 +133,21 @@ class VikisRepository(
         )
     }
 
+    fun observeAiRecords(userId: String): Flow<List<AiRecord>> = flow {
+        val path = "users/$userId/ai_records"
+        emitAll(
+            db.collection("users").document(userId).collection("ai_records")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        AiRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logFirestoreErrors(userId, OperationType.LIST, path)
+        )
+    }
+
     suspend fun ensureUserProfile(
         displayName: String,
         email: String?,
@@ -667,6 +682,63 @@ class VikisRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveAiRecord(
+        recordType: String,
+        title: String,
+        promptOrFile: String,
+        content: String,
+        sourceCount: Int = 0,
+        sourcesJson: String? = null
+    ): Result<Unit> {
+        val safeType = recordType.takeIf {
+            it in setOf("SEARCH", "DOC_SUMMARY", "DOC_EXTRACT", "DOC_QA")
+        } ?: "SEARCH"
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/ai_records"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+                .collection("ai_records").document()
+            path = docRef.path
+            val payload = buildMap<String, Any> {
+                put("userId", uid)
+                put("recordType", safeType)
+                put("title", title.trim().ifEmpty { "AI Briefing" }.take(160))
+                put("promptOrFile", promptOrFile.trim().take(300))
+                put("content", content.trim().ifEmpty { "No content." }.take(8000))
+                put("sourceCount", sourceCount.coerceIn(0, 100))
+                if (!sourcesJson.isNullOrBlank()) {
+                    put("sourcesJson", sourcesJson.take(4000))
+                }
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAiRecord(recordId: String): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/ai_records/$recordId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+                .collection("ai_records").document(recordId)
+            path = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

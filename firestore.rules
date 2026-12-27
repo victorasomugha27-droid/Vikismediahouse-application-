@@ -107,6 +107,19 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidAiRecord(data, userId) {
+      return data.userId == userId &&
+        data.recordType is string &&
+        data.recordType in ['SEARCH', 'DOC_SUMMARY', 'DOC_EXTRACT', 'DOC_QA'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.promptOrFile is string && data.promptOrFile.size() <= 300 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 8000 &&
+        (!('sourceCount' in data) || (data.sourceCount is int && data.sourceCount >= 0 && data.sourceCount <= 100)) &&
+        (!('sourcesJson' in data) || (data.sourcesJson is string && data.sourcesJson.size() <= 4000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // --- Collection Rules ---
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -263,6 +276,34 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+
+      match /ai_records/{recordId} {
+        allow get: if isOwner(userId) && isValidId(recordId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(recordId) &&
+          incoming().keys().hasAll([
+            'userId', 'recordType', 'title', 'promptOrFile', 'content', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'recordType', 'title', 'promptOrFile', 'content',
+            'sourceCount', 'sourcesJson', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidAiRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(recordId) &&
+          isValidAiRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().recordType == existing().recordType &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'content', 'sourceCount', 'sourcesJson', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(recordId);
       }
     }
   }

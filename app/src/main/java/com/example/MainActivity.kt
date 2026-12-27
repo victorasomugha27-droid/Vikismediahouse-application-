@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
@@ -86,6 +87,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import coil.Coil
 import coil.ImageLoader
+import com.example.ai.configureAppCheck
 import com.example.auth.signOutUser
 import com.example.data.AppThemeMode
 import com.example.data.AudioSource
@@ -116,6 +118,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import com.example.ui.screens.AccountScreen
+import com.example.ui.screens.AiDeskScreen
 import com.example.ui.screens.AudioHubScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DiscoverWatchScreen
@@ -157,6 +160,7 @@ private object AppRoutes {
     const val RADIO_ADS = "radio_ads"
     const val NOTIFICATIONS = "notifications"
     const val ACCOUNT = "account"
+    const val AI_DESK = "ai_desk"
 }
 
 private data class TopLevelDestination(
@@ -189,6 +193,8 @@ private val spotifyCallbackFlow = MutableStateFlow<android.net.Uri?>(null)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Configure Firebase App Check with launch intent before any UI, ViewModel, or Firebase call.
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         NewsSyncWorker.schedule(applicationContext)
         intent?.data?.takeIf { it.scheme == "vikismedia" && it.host == "spotify-callback" }?.let {
@@ -323,6 +329,10 @@ private fun AuthenticatedVikisShell(
     val enquiriesState by viewModel.enquiriesState.collectAsStateWithLifecycle()
     val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
     val followsState by viewModel.followsState.collectAsStateWithLifecycle()
+    val aiRecordsState by viewModel.aiRecordsState.collectAsStateWithLifecycle()
+    val groundedSearchState by viewModel.groundedSearchState.collectAsStateWithLifecycle()
+    val selectedDocument by viewModel.selectedDocument.collectAsStateWithLifecycle()
+    val docAnalysisState by viewModel.docAnalysisState.collectAsStateWithLifecycle()
     val tableState by viewModel.tableState.collectAsStateWithLifecycle()
     val leadersState by viewModel.leadersState.collectAsStateWithLifecycle()
     val matchSummaryState by viewModel.matchSummaryState.collectAsStateWithLifecycle()
@@ -353,6 +363,7 @@ private fun AuthenticatedVikisShell(
     val profile = (profileState as? UiState.Success)?.data
     val bookmarks = (bookmarksState as? UiState.Success)?.data.orEmpty()
     val follows = (followsState as? UiState.Success)?.data.orEmpty()
+    val aiRecords = (aiRecordsState as? UiState.Success)?.data.orEmpty()
     val enquiries = (enquiriesState as? UiState.Success)?.data.orEmpty()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val unreadCount = remember(notifications) { notifications.count { !it.read } }
@@ -432,7 +443,8 @@ private fun AuthenticatedVikisShell(
         AppRoutes.AUDIO_MUSIC,
         AppRoutes.AUDIO_RADIO,
         AppRoutes.MORE,
-        AppRoutes.DOWNLOADS_LIBRARY
+        AppRoutes.DOWNLOADS_LIBRARY,
+        AppRoutes.AI_DESK
     )
 
     val topBarTitle = when (currentRoute) {
@@ -440,6 +452,7 @@ private fun AuthenticatedVikisShell(
         AppRoutes.DISCOVER -> "Discover & Watch"
         AppRoutes.DOWNLOADER -> "Media Downloader"
         AppRoutes.DOWNLOADS_LIBRARY -> "In-App Downloads"
+        AppRoutes.AI_DESK -> "AI Research & Docs"
         AppRoutes.TV -> "Viki’s TV"
         AppRoutes.SPORTY_TV -> "Football & Sports"
         AppRoutes.NEWS -> "News Hub"
@@ -497,6 +510,16 @@ private fun AuthenticatedVikisShell(
                         )
                     },
                     actions = {
+                        IconButton(
+                            onClick = { navController.navigate(AppRoutes.AI_DESK) },
+                            modifier = Modifier.testTag("top_bar_ai_desk")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = "Open AI Search & Document Analyzer",
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                         IconButton(
                             onClick = onToggleTheme,
                             modifier = Modifier.testTag("top_bar_theme_toggle")
@@ -661,7 +684,25 @@ private fun AuthenticatedVikisShell(
                                     onNavigateJobs = { navController.navigate(AppRoutes.JOBS) },
                                     onNavigateRadioAds = { navController.navigate(AppRoutes.RADIO_ADS) },
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
-                                    onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) }
+                                    onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) },
+                                    onNavigateAiDesk = { navController.navigate(AppRoutes.AI_DESK) }
+                                )
+                            }
+                            composable(AppRoutes.AI_DESK) {
+                                AiDeskScreen(
+                                    searchState = groundedSearchState,
+                                    selectedDocument = selectedDocument,
+                                    docState = docAnalysisState,
+                                    savedRecords = aiRecords,
+                                    onRunSearch = { viewModel.runGroundedSearch(it) },
+                                    onSaveSearchResult = { viewModel.saveSearchResultToCloud(it) },
+                                    onDocumentUriPicked = { uri -> viewModel.loadDocumentFromUri(context, uri) },
+                                    onClearDocument = { viewModel.clearSelectedDocument() },
+                                    onAnalyzeDocument = { mode, question ->
+                                        viewModel.analyzeSelectedDocument(mode, question)
+                                    },
+                                    onSaveDocResult = { viewModel.saveDocResultToCloud(it) },
+                                    onDeleteSavedRecord = { viewModel.deleteAiRecord(it) }
                                 )
                             }
                             composable(AppRoutes.DISCOVER) {
@@ -996,7 +1037,8 @@ private fun AuthenticatedVikisShell(
                                     onNavigateRadioAds = { navController.navigate(AppRoutes.RADIO_ADS) },
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                                     onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) },
-                                    onNavigateRadio = { navController.navigate(AppRoutes.AUDIO_RADIO) }
+                                    onNavigateRadio = { navController.navigate(AppRoutes.AUDIO_RADIO) },
+                                    onNavigateAiDesk = { navController.navigate(AppRoutes.AI_DESK) }
                                 )
                             }
                         }

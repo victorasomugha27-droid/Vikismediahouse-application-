@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -113,6 +114,7 @@ fun HomeScreen(
     onNavigateRadioAds: () -> Unit,
     onNavigateNotifications: () -> Unit,
     onNavigateAccount: () -> Unit,
+    onNavigateAiDesk: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val profile = (profileState as? UiState.Success)?.data
@@ -141,6 +143,7 @@ fun HomeScreen(
     var showIosGuide by remember { mutableStateOf(false) }
 
     val tiles = listOf(
+        QuickSectionTile("ai_desk", "AI Search & Docs", "Live Web • PDF/Office", Icons.Filled.AutoAwesome, onNavigateAiDesk),
         QuickSectionTile("market", "Marketplace", "Shop Goods", Icons.Filled.Storefront, onNavigateMarketplace),
         QuickSectionTile("services", "Service Place", "Media & PR", Icons.Filled.LiveTv, onNavigateServices),
         QuickSectionTile("jobs", "Job Offers", "Media & Tech", Icons.Filled.Work, onNavigateJobs),
@@ -492,6 +495,9 @@ fun HomeScreen(
                                 tile = tile,
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }

@@ -173,6 +173,21 @@ data class UserNotification(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class AiRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val recordType: String = "SEARCH", // SEARCH, DOC_SUMMARY, DOC_EXTRACT, DOC_QA
+    val title: String = "",
+    val promptOrFile: String = "",
+    val content: String = "",
+    val sourceCount: Int = 0,
+    val sourcesJson: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 data class MediaChannelItem(
     val id: String,
     val type: MediaType,

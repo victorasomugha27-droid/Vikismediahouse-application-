@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.ContentCopy
@@ -100,7 +101,8 @@ fun MoreHubScreen(
     onToggleTheme: (() -> Unit)? = null,
     onNavigateDiscover: (() -> Unit)? = null,
     onNavigateDownloader: (() -> Unit)? = null,
-    onNavigateAudio: (() -> Unit)? = null
+    onNavigateAudio: (() -> Unit)? = null,
+    onNavigateAiDesk: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showIosGuide by remember { mutableStateOf(false) }
@@ -113,6 +115,17 @@ fun MoreHubScreen(
                     subtitle = "Tap to toggle between Light Mode and Dark Mode",
                     icon = Icons.Filled.DarkMode,
                     onClick = onToggleTheme
+                )
+            )
+        }
+        if (onNavigateAiDesk != null) {
+            add(
+                MoreMenuItem(
+                    id = "ai_desk",
+                    title = "AI Research & Doc Analyzer",
+                    subtitle = "Live Google Search grounding, PDF/Word/Excel/Slides analyzer & cloud sync",
+                    icon = Icons.Filled.AutoAwesome,
+                    onClick = onNavigateAiDesk
                 )
             )
         }

@@ -1,8 +1,17 @@
 package com.example.ui
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.DocAnalysisMode
+import com.example.ai.DocAnalysisResult
+import com.example.ai.GroundedSearchResult
+import com.example.ai.LoadedDocument
+import com.example.ai.OfficeDocExtractor
+import com.example.ai.VikisAiRepository
+import com.example.data.AiRecord
 import com.example.data.ClubProfileState
 import com.example.data.CompetitionInfo
 import com.example.data.DiscoverRepository
@@ -43,6 +52,8 @@ import com.example.data.VikisRepository
 import com.example.media.DownloadItem
 import com.example.media.DownloadManagerService
 import com.example.ui.screens.DiscoverUiState
+import com.example.ui.screens.DocAnalysisUiState
+import com.example.ui.screens.GroundedSearchUiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -69,6 +80,7 @@ class VikisViewModel(
     private val downloadManagerService: DownloadManagerService,
     private val editorialDeskRepository: EditorialDeskRepository,
     private val sportyTvYouTubeRepository: SportyTvYouTubeRepository,
+    private val aiRepository: VikisAiRepository = VikisAiRepository(),
     val currentUserId: String,
     initialDisplayName: String,
     initialEmail: String?,
@@ -119,6 +131,24 @@ class VikisViewModel(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = UiState.Loading
         )
+
+    val aiRecordsState: StateFlow<UiState<List<AiRecord>>> = repository.observeAiRecords(currentUserId)
+        .map<List<AiRecord>, UiState<List<AiRecord>>> { UiState.Success(it) }
+        .catch { error -> handleStreamError("ai_records", error) { emit(it) } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    private val _groundedSearchState = MutableStateFlow<GroundedSearchUiState>(GroundedSearchUiState.Idle)
+    val groundedSearchState: StateFlow<GroundedSearchUiState> = _groundedSearchState.asStateFlow()
+
+    private val _selectedDocument = MutableStateFlow<LoadedDocument?>(null)
+    val selectedDocument: StateFlow<LoadedDocument?> = _selectedDocument.asStateFlow()
+
+    private val _docAnalysisState = MutableStateFlow<DocAnalysisUiState>(DocAnalysisUiState.Idle)
+    val docAnalysisState: StateFlow<DocAnalysisUiState> = _docAnalysisState.asStateFlow()
 
     private val _tableState = MutableStateFlow<LeagueTableState?>(null)
     val tableState: StateFlow<LeagueTableState?> = _tableState.asStateFlow()
@@ -851,6 +881,124 @@ class VikisViewModel(
                 .onSuccess { _statusMessage.value = "Latest editorial digest loaded into your inbox." }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to load digest." }
             _isActionLoading.value = false
+        }
+    }
+
+    fun runGroundedSearch(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) {
+            _groundedSearchState.value = GroundedSearchUiState.Error(clean, "Enter at least 2 characters to search.")
+            return
+        }
+        viewModelScope.launch {
+            _groundedSearchState.value = GroundedSearchUiState.Streaming(clean, "")
+            aiRepository.searchWithGoogleGrounding(
+                query = clean,
+                onPartialText = { partial ->
+                    _groundedSearchState.value = GroundedSearchUiState.Streaming(clean, partial)
+                }
+            ).onSuccess { result ->
+                _groundedSearchState.value = GroundedSearchUiState.Success(result)
+            }.onFailure { err ->
+                _groundedSearchState.value = GroundedSearchUiState.Error(
+                    query = clean,
+                    message = err.localizedMessage ?: "Could not complete live search right now."
+                )
+            }
+        }
+    }
+
+    fun loadDocumentFromUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _docAnalysisState.value = DocAnalysisUiState.LoadingFile("selected file")
+            OfficeDocExtractor.loadFromUri(context, uri)
+                .onSuccess { doc ->
+                    _selectedDocument.value = doc
+                    _docAnalysisState.value = DocAnalysisUiState.Idle
+                    _statusMessage.value = "Loaded \"${doc.displayName}\" (${doc.format.label})."
+                }
+                .onFailure { err ->
+                    _docAnalysisState.value = DocAnalysisUiState.Error(
+                        err.localizedMessage ?: "Could not read that file."
+                    )
+                }
+        }
+    }
+
+    fun clearSelectedDocument() {
+        _selectedDocument.value = null
+        _docAnalysisState.value = DocAnalysisUiState.Idle
+    }
+
+    fun analyzeSelectedDocument(mode: DocAnalysisMode, question: String) {
+        val doc = _selectedDocument.value
+        if (doc == null) {
+            _docAnalysisState.value = DocAnalysisUiState.Error("Please upload a PDF, Word, Excel, or PowerPoint file first.")
+            return
+        }
+        viewModelScope.launch {
+            _docAnalysisState.value = DocAnalysisUiState.Analyzing(mode, "")
+            aiRepository.analyzeDocument(
+                doc = doc,
+                mode = mode,
+                question = question,
+                onPartialText = { partial ->
+                    _docAnalysisState.value = DocAnalysisUiState.Analyzing(mode, partial)
+                }
+            ).onSuccess { result ->
+                _docAnalysisState.value = DocAnalysisUiState.Success(result)
+            }.onFailure { err ->
+                _docAnalysisState.value = DocAnalysisUiState.Error(
+                    err.localizedMessage ?: "Could not analyze this document."
+                )
+            }
+        }
+    }
+
+    fun saveSearchResultToCloud(result: GroundedSearchResult) {
+        viewModelScope.launch {
+            repository.saveAiRecord(
+                recordType = "SEARCH",
+                title = result.query.take(140),
+                promptOrFile = "Live Google Search (${result.sources.size} sources)",
+                content = result.answer,
+                sourceCount = result.sources.size,
+                sourcesJson = VikisAiRepository.serializeSources(result.sources)
+            ).onSuccess {
+                _statusMessage.value = "Saved search briefing to Cloud Database."
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Could not save briefing."
+            }
+        }
+    }
+
+    fun saveDocResultToCloud(result: DocAnalysisResult) {
+        viewModelScope.launch {
+            val title = result.structuredData?.documentTitle?.ifBlank { result.fileName }
+                ?: "${result.mode.label}: ${result.fileName}"
+            val subtitle = if (result.question.isNotBlank()) {
+                "${result.fileName} • Q: ${result.question}"
+            } else {
+                result.fileName
+            }
+            repository.saveAiRecord(
+                recordType = result.mode.recordType,
+                title = title.take(140),
+                promptOrFile = subtitle.take(280),
+                content = result.answerText
+            ).onSuccess {
+                _statusMessage.value = "Saved document analysis to Cloud Database."
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Could not save analysis."
+            }
+        }
+    }
+
+    fun deleteAiRecord(recordId: String) {
+        viewModelScope.launch {
+            repository.deleteAiRecord(recordId)
+                .onSuccess { _statusMessage.value = "Deleted saved record." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not delete record." }
         }
     }
 

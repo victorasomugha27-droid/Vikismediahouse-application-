@@ -70,6 +70,7 @@ fun SmartEditorialImage(
     fallbackResId: Int?,
     contentDescription: String,
     isLogo: Boolean = false,
+    logoPadding: androidx.compose.ui.unit.Dp = 3.dp,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -78,7 +79,7 @@ fun SmartEditorialImage(
         Box(
             modifier = modifier
                 .background(Color.White)
-                .padding(18.dp),
+                .padding(logoPadding),
             contentAlignment = Alignment.Center
         ) {
             SubcomposeAsyncImage(
@@ -92,8 +93,8 @@ fun SmartEditorialImage(
                 loading = {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 1.8.dp,
                             color = ForestGreen
                         )
                     }
@@ -103,15 +104,23 @@ fun SmartEditorialImage(
                         Image(
                             painter = painterResource(id = fallbackResId),
                             contentDescription = contentDescription,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        )
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = contentDescription.take(3).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ForestGreen
+                            )
+                        }
                     }
                 }
             )

@@ -34,19 +34,25 @@ class LiveScoreRepository(
             val tomorrowCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
             val tomorrowStr = DATE_FMT.get()!!.format(tomorrowCal.time)
 
-            val (liveStages, todayStages, tomorrowStages) = coroutineScope {
-                val liveDef = async { getJson("$BASE_API/live/soccer/0?MD=1")?.optJSONArray("Stages") }
-                val todayDef = async { getJson("$BASE_API/date/soccer/$todayStr/0?MD=1")?.optJSONArray("Stages") }
-                val tomDef = async { getJson("$BASE_API/date/soccer/$tomorrowStr/0?MD=1")?.optJSONArray("Stages") }
-                Triple(liveDef.await(), todayDef.await(), tomDef.await())
+            val (liveSoccer, todaySoccer, tomSoccer, liveBasket, todayBasket) = coroutineScope {
+                val lsLive = async { getJson("$BASE_API/live/soccer/0?MD=1")?.optJSONArray("Stages") }
+                val lsToday = async { getJson("$BASE_API/date/soccer/$todayStr/0?MD=1")?.optJSONArray("Stages") }
+                val lsTom = async { getJson("$BASE_API/date/soccer/$tomorrowStr/0?MD=1")?.optJSONArray("Stages") }
+                val bbLive = async { getJson("$BASE_API/live/basketball/0?MD=1")?.optJSONArray("Stages") }
+                val bbToday = async { getJson("$BASE_API/date/basketball/$todayStr/0?MD=1")?.optJSONArray("Stages") }
+                listOf(lsLive.await(), lsToday.await(), lsTom.await(), bbLive.await(), bbToday.await())
             }
 
             val byId = LinkedHashMap<String, SportyMatchItem>()
-            parseStages(liveStages, defaultStreamUrl, forceLive = true).forEach { byId[it.id] = it }
-            parseStages(todayStages, defaultStreamUrl, forceLive = false).forEach { item ->
+            parseStages(liveSoccer, defaultStreamUrl, forceLive = true, sport = SportKind.FOOTBALL).forEach { byId[it.id] = it }
+            parseStages(liveBasket, defaultStreamUrl, forceLive = true, sport = SportKind.BASKETBALL).forEach { byId[it.id] = it }
+            parseStages(todaySoccer, defaultStreamUrl, forceLive = false, sport = SportKind.FOOTBALL).forEach { item ->
                 byId.putIfAbsent(item.id, item)
             }
-            parseStages(tomorrowStages, defaultStreamUrl, forceLive = false).take(60).forEach { item ->
+            parseStages(todayBasket, defaultStreamUrl, forceLive = false, sport = SportKind.BASKETBALL).forEach { item ->
+                byId.putIfAbsent(item.id, item)
+            }
+            parseStages(tomSoccer, defaultStreamUrl, forceLive = false, sport = SportKind.FOOTBALL).take(80).forEach { item ->
                 byId.putIfAbsent(item.id, item)
             }
             byId.values.toList()
@@ -55,7 +61,8 @@ class LiveScoreRepository(
     private fun parseStages(
         stages: JSONArray?,
         defaultStreamUrl: String?,
-        forceLive: Boolean
+        forceLive: Boolean,
+        sport: SportKind = SportKind.FOOTBALL
     ): List<SportyMatchItem> {
         if (stages == null || stages.length() == 0) return emptyList()
         val results = mutableListOf<SportyMatchItem>()
@@ -64,7 +71,7 @@ class LiveScoreRepository(
             val stage = stages.optJSONObject(i) ?: continue
             val countryName = stage.optString("Cnm").trim()
             val stageName = stage.optString("Snm").trim()
-            val stageCode = stage.optString("Scd").ifBlank { stage.optString("Sid", "soccer") }
+            val stageCode = stage.optString("Scd").ifBlank { stage.optString("Sid", if (sport == SportKind.BASKETBALL) "basket" else "soccer") }
             if (stageName.isBlank()) continue
 
             val fullLeagueName = if (countryName.isNotBlank() && !stageName.contains(countryName, true)) {
@@ -72,9 +79,9 @@ class LiveScoreRepository(
             } else {
                 stageName
             }
-            val regionGroup = mapRegionGroup(countryName, stageName)
+            val regionGroup = if (sport == SportKind.BASKETBALL) "Basketball" else mapRegionGroup(countryName, stageName)
             val isSporty = isSportyFeatured(countryName, stageName)
-            val mappedLeagueCode = mapToKnownLeagueCode(countryName, stageName, stageCode)
+            val mappedLeagueCode = mapToKnownLeagueCode(countryName, stageName, stageCode, sport)
 
             val events = stage.optJSONArray("Events") ?: continue
             for (j in 0 until events.length()) {
@@ -134,7 +141,7 @@ class LiveScoreRepository(
                         id = "$ID_PREFIX$eid",
                         leagueCode = mappedLeagueCode,
                         leagueName = fullLeagueName,
-                        sport = SportKind.FOOTBALL,
+                        sport = sport,
                         regionGroup = regionGroup,
                         homeTeamId = "ls_team_${t1.optString("ID", homeAbbr)}",
                         homeTeam = homeName,
@@ -523,9 +530,9 @@ class LiveScoreRepository(
     private fun parseStatus(eps: String, esid: Int, forceLive: Boolean): MatchStatus {
         val u = eps.uppercase(Locale.US)
         return when {
-            u in setOf("FT", "AET", "AP", "AWD", "WO", "ABAN.", "CANC.") -> MatchStatus.FINISHED
+            u in setOf("FT", "AET", "AP", "AWD", "WO", "ABAN.", "CANC.", "FINAL") -> MatchStatus.FINISHED
             u == "NS" || u == "POSTP." || u == "TBA" -> MatchStatus.UPCOMING
-            u == "HT" || u.contains("'") || esid == 3 || esid == 4 || forceLive -> MatchStatus.LIVE
+            u == "HT" || u in setOf("Q1", "Q2", "Q3", "Q4", "OT", "1Q", "2Q", "3Q", "4Q") || u.contains("'") || esid == 3 || esid == 4 || forceLive -> MatchStatus.LIVE
             esid == 6 -> MatchStatus.FINISHED
             else -> MatchStatus.UPCOMING
         }
@@ -550,7 +557,7 @@ class LiveScoreRepository(
         val s = "$country $stage".lowercase(Locale.US)
         return s.contains("premier league") || s.contains("champions league") || s.contains("la liga") ||
             s.contains("serie a") || s.contains("bundesliga") || s.contains("ligue 1") ||
-            s.contains("npfl") || s.contains("nigeria") || s.contains("saudi pro")
+            s.contains("npfl") || s.contains("nigeria") || s.contains("saudi pro") || s.contains("nba")
     }
 
     private fun isSportyFeatured(country: String, stage: String): Boolean {
@@ -559,11 +566,16 @@ class LiveScoreRepository(
             s.contains("j1 league") || s.contains("japan") || s.contains("a-league")
     }
 
-    private fun mapToKnownLeagueCode(country: String, stage: String, fallback: String): String {
+    private fun mapToKnownLeagueCode(country: String, stage: String, fallback: String, sport: SportKind): String {
         val c = country.lowercase(Locale.US)
         val s = stage.lowercase(Locale.US)
+        if (sport == SportKind.BASKETBALL) {
+            return if (c.contains("nba") || s.contains("nba")) "nba" else "ls_bb_$fallback"
+        }
         return when {
             c.contains("england") && s == "premier league" -> "eng.1"
+            c.contains("england") && s == "championship" -> "eng.2"
+            c.contains("england") && s.contains("fa cup") -> "eng.fa"
             c.contains("spain") && s.contains("laliga") -> "esp.1"
             c.contains("italy") && s == "serie a" -> "ita.1"
             c.contains("germany") && s == "bundesliga" -> "ger.1"
@@ -571,8 +583,19 @@ class LiveScoreRepository(
             c.contains("nigeria") && (s.contains("npfl") || s.contains("premier")) -> "nga.1"
             c.contains("saudi") && s.contains("pro league") -> "ksa.1"
             c.contains("belgium") && s.contains("pro league") -> "bel.1"
+            c.contains("portugal") && s.contains("primeira") -> "por.1"
+            c.contains("netherlands") && s.contains("eredivisie") -> "ned.1"
+            c.contains("scotland") && s.contains("premiership") -> "sco.1"
+            c.contains("turkey") && s.contains("super lig") -> "tur.1"
+            c.contains("brazil") && s.contains("serie a") -> "bra.1"
+            c.contains("argentina") -> "arg.1"
+            c.contains("mexico") && s.contains("liga mx") -> "mex.1"
+            c.contains("usa") && s.contains("mls") -> "usa.1"
+            c.contains("japan") && s.contains("j1") -> "jpn.1"
+            c.contains("australia") && s.contains("a-league") && !s.contains("women") -> "aus.1"
             s.contains("champions league") && !c.contains("caf") -> "uefa.champions"
             s.contains("europa league") -> "uefa.europa"
+            s.contains("conference league") -> "uefa.europa.conf"
             else -> "ls_$fallback"
         }
     }
@@ -608,8 +631,8 @@ class LiveScoreRepository(
     companion object {
         const val ID_PREFIX = "ls_"
         private const val BASE_API = "https://prod-public-api.livescore.com/v1/api/app"
-        private const val BADGE_BASE = "https://lsm-static-prod.livescore.com/medium/"
-        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36"
+        private const val BADGE_BASE = "https://lsm-static-prod.livescore.com/high/"
+        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
         private val DATE_FMT = ThreadLocal.withInitial {
             SimpleDateFormat("yyyyMMdd", Locale.US).apply {

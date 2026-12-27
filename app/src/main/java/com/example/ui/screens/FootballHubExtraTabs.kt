@@ -117,7 +117,7 @@ fun RichFootballStandingsTableCard(
                 ) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("#", style = MaterialTheme.typography.labelSmall, color = SportsArenaNavy, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
-                    Text("Club", style = MaterialTheme.typography.labelSmall, color = SportsArenaNavy, fontWeight = FontWeight.Bold, modifier = Modifier.width(156.dp))
+                    Text("Club", style = MaterialTheme.typography.labelSmall, color = SportsArenaNavy, fontWeight = FontWeight.Bold, modifier = Modifier.width(184.dp))
                     Text("P", style = MaterialTheme.typography.labelSmall, color = SportsArenaNavy, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(26.dp))
                     Text("W", style = MaterialTheme.typography.labelSmall, color = SportsArenaNavy, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(26.dp))
                     Text("D", style = MaterialTheme.typography.labelSmall, color = SportsArenaNavy, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(26.dp))
@@ -145,14 +145,14 @@ fun RichFootballStandingsTableCard(
                         Box(
                             modifier = Modifier
                                 .width(4.dp)
-                                .height(26.dp)
+                                .height(36.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(zoneColor)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(row.rank.toString(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(24.dp))
                         Row(
-                            modifier = Modifier.width(156.dp),
+                            modifier = Modifier.width(184.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (!row.logoUrl.isNullOrBlank()) {
@@ -161,9 +161,10 @@ fun RichFootballStandingsTableCard(
                                     fallbackResId = null,
                                     contentDescription = row.teamName,
                                     isLogo = true,
-                                    modifier = Modifier.size(28.dp).clip(CircleShape)
+                                    logoPadding = 2.dp,
+                                    modifier = Modifier.size(38.dp).clip(CircleShape)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                             }
                             Text(
                                 text = row.teamName,
@@ -346,17 +347,25 @@ fun ClubsDirectoryTabContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (!team.logoUrl.isNullOrBlank()) {
-                            SmartEditorialImage(
-                                imageUrl = team.logoUrl,
-                                fallbackResId = null,
-                                contentDescription = team.name,
-                                isLogo = true,
-                                modifier = Modifier.size(40.dp).clip(CircleShape)
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.size(62.dp)
+                            ) {
+                                SmartEditorialImage(
+                                    imageUrl = team.logoUrl,
+                                    fallbackResId = null,
+                                    contentDescription = team.name,
+                                    isLogo = true,
+                                    logoPadding = 4.dp,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            }
                         } else {
-                            Surface(shape = CircleShape, color = SportsSoftSurface, modifier = Modifier.size(40.dp)) {
+                            Surface(shape = CircleShape, color = SportsSoftSurface, modifier = Modifier.size(62.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.Groups, contentDescription = null, tint = SportsArenaNavy, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Filled.Groups, contentDescription = null, tint = SportsArenaNavy, modifier = Modifier.size(26.dp))
                                 }
                             }
                         }

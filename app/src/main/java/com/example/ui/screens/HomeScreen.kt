@@ -62,7 +62,11 @@ import com.example.data.BrandCatalog
 import com.example.data.LiveNewsRepository
 import com.example.data.MediaBookmark
 import com.example.data.MembershipStatus
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.example.data.MatchStatus
 import com.example.data.NewsroomFeedState
+import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
 import com.example.data.UiState
 import com.example.data.UserProfile
@@ -93,6 +97,7 @@ fun HomeScreen(
     profileState: UiState<UserProfile?>,
     bookmarksState: UiState<List<MediaBookmark>>,
     newsroomState: NewsroomFeedState,
+    sportyScheduleState: SportyScheduleState = SportyScheduleState.Loading,
     unreadCount: Int,
     isActionLoading: Boolean,
     onStartTrial: () -> Unit,
@@ -123,6 +128,16 @@ fun HomeScreen(
         raw.filter { !it.isDemoSlot && LiveNewsRepository.isValidNewsPhotoUrl(it.imageUrl) }
     }
     val liveNewsCount = livePhotoArticles.size
+    val topScoreMatches = remember(sportyScheduleState) {
+        val raw = when (sportyScheduleState) {
+            is SportyScheduleState.Loaded -> sportyScheduleState.matches
+            is SportyScheduleState.Error -> sportyScheduleState.cachedMatches
+            SportyScheduleState.Loading -> emptyList()
+        }
+        val live = raw.filter { it.status == MatchStatus.LIVE }
+        val rest = raw.filter { it.status != MatchStatus.LIVE && (it.isTopGame || it.leagueCode == "nba" || it.leagueCode == "eng.1" || it.leagueCode == "nga.1") }
+        (live + rest).take(12)
+    }
     var showIosGuide by remember { mutableStateOf(false) }
 
     val tiles = listOf(
@@ -244,6 +259,113 @@ fun HomeScreen(
                         Text("NPFL, NBA East/West, EPL, La Liga, UCL & Saudi Pro", style = MaterialTheme.typography.labelSmall, color = Ivory.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = WarmGold, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        // Live Scores & NBA Preview Strip (Big 52dp Real Badges!)
+        if (topScoreMatches.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorialSectionHeader(
+                        eyebrow = "LiveScore & ESPN",
+                        title = "Live Scores & NBA",
+                        subtitle = "Tap any match to open lineups, stats & tables.",
+                        actionLabel = "All Matches",
+                        onActionClick = onNavigateSporty
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(topScoreMatches, key = { "home_m_${it.id}" }) { m ->
+                            Card(
+                                modifier = Modifier
+                                    .width(260.dp)
+                                    .clickable(onClick = onNavigateSporty),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = SportsArenaNavy),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (m.status == MatchStatus.LIVE) com.example.ui.theme.SportsLiveRed else WarmGold.copy(alpha = 0.4f)
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = m.leagueName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = WarmGold,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = if (m.status == MatchStatus.LIVE) com.example.ui.theme.SportsLiveRed else SportsArenaSlate
+                                        ) {
+                                            Text(
+                                                text = if (m.status == MatchStatus.LIVE && m.displayClock.isNotBlank()) "LIVE ${m.displayClock}" else m.status.label.uppercase(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            SmartEditorialImage(
+                                                imageUrl = m.homeLogoUrl,
+                                                fallbackResId = R.drawable.img_sports_arena,
+                                                contentDescription = m.homeTeam,
+                                                isLogo = true,
+                                                logoPadding = 4.dp,
+                                                modifier = Modifier.size(52.dp).clip(CircleShape)
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(m.homeAbbr.ifBlank { m.homeTeam.take(3) }, style = MaterialTheme.typography.labelSmall, color = IvoryBright, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                        Text(
+                                            text = if (m.status == MatchStatus.UPCOMING) "VS" else "${m.homeScore} : ${m.awayScore}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = IvoryBright,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            SmartEditorialImage(
+                                                imageUrl = m.awayLogoUrl,
+                                                fallbackResId = R.drawable.img_sports_arena,
+                                                contentDescription = m.awayTeam,
+                                                isLogo = true,
+                                                logoPadding = 4.dp,
+                                                modifier = Modifier.size(52.dp).clip(CircleShape)
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(m.awayAbbr.ifBlank { m.awayTeam.take(3) }, style = MaterialTheme.typography.labelSmall, color = IvoryBright, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    }
+                                    Text(
+                                        text = SportyTvRepository.formatLocalDateTime(m.kickoffUtcMs),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Ivory.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

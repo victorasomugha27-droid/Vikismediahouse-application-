@@ -193,7 +193,8 @@ fun RichMatchDetailSheet(
                                 fallbackResId = R.drawable.img_sports_arena,
                                 contentDescription = match.homeTeam,
                                 isLogo = true,
-                                modifier = Modifier.size(44.dp).clip(CircleShape)
+                                logoPadding = 5.dp,
+                                modifier = Modifier.size(72.dp).clip(CircleShape)
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(match.homeTeam, style = MaterialTheme.typography.labelMedium, color = IvoryBright, textAlign = TextAlign.Center, maxLines = 2)
@@ -222,7 +223,8 @@ fun RichMatchDetailSheet(
                                 fallbackResId = R.drawable.img_sports_arena,
                                 contentDescription = match.awayTeam,
                                 isLogo = true,
-                                modifier = Modifier.size(44.dp).clip(CircleShape)
+                                logoPadding = 5.dp,
+                                modifier = Modifier.size(72.dp).clip(CircleShape)
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(match.awayTeam, style = MaterialTheme.typography.labelMedium, color = IvoryBright, textAlign = TextAlign.Center, maxLines = 2)
@@ -809,7 +811,8 @@ fun ClubProfileSheet(
                         fallbackResId = R.drawable.img_sports_arena,
                         contentDescription = state.teamName,
                         isLogo = true,
-                        modifier = Modifier.size(56.dp).clip(CircleShape)
+                        logoPadding = 5.dp,
+                        modifier = Modifier.size(72.dp).clip(CircleShape)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {

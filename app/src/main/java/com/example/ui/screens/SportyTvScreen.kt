@@ -167,11 +167,12 @@ fun SportyTvScreen(
         mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" })
     }
     var selectedClubsComp by remember {
-        mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "nga.1" })
+        mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" })
     }
     var selectedLeadersComp by remember {
         mutableStateOf(SportyTvRepository.COMPETITIONS.first { it.code == "eng.1" })
     }
+    var matchSearchQuery by remember { mutableStateOf("") }
     var detailMatch by remember { mutableStateOf<SportyMatchItem?>(null) }
     var fullscreenVideo by remember { mutableStateOf<VideoSource?>(null) }
 
@@ -209,10 +210,16 @@ fun SportyTvScreen(
         allMatches.filter { it.isTopGame || it.status == MatchStatus.LIVE }.take(10)
     }
 
-    val filteredMatches = remember(allMatches, selectedSportFilter, selectedStatusFilter, selectedLeagueCode, followedIds) {
+    val filteredMatches = remember(allMatches, selectedSportFilter, selectedStatusFilter, selectedLeagueCode, followedIds, matchSearchQuery) {
+        val q = matchSearchQuery.trim().lowercase()
         allMatches.filter { m ->
             val sportOk = selectedSportFilter == null || m.sport == selectedSportFilter
             val leagueOk = selectedLeagueCode == null || m.leagueCode == selectedLeagueCode
+            val queryOk = q.isEmpty() ||
+                m.homeTeam.lowercase().contains(q) ||
+                m.awayTeam.lowercase().contains(q) ||
+                m.leagueName.lowercase().contains(q) ||
+                m.regionGroup.lowercase().contains(q)
             val statusOk = when (selectedStatusFilter) {
                 SportsStatusFilter.ALL -> true
                 SportsStatusFilter.FOLLOWING -> followedIds.contains(m.leagueCode) ||
@@ -223,7 +230,7 @@ fun SportyTvScreen(
                 SportsStatusFilter.UPCOMING -> m.status == MatchStatus.UPCOMING
                 SportsStatusFilter.FINISHED -> m.status == MatchStatus.FINISHED
             }
-            sportOk && leagueOk && statusOk
+            sportOk && leagueOk && queryOk && statusOk
         }
     }
 
@@ -367,8 +374,10 @@ fun SportyTvScreen(
                     selectedSportFilter = selectedSportFilter,
                     selectedStatusFilter = selectedStatusFilter,
                     selectedLeagueCode = selectedLeagueCode,
+                    searchQuery = matchSearchQuery,
                     liveCount = liveCount,
                     followedIds = followedIds,
+                    onSearchChange = { matchSearchQuery = it },
                     onSelectSport = { selectedSportFilter = it },
                     onSelectStatus = { selectedStatusFilter = it },
                     onSelectLeague = { selectedLeagueCode = it },
@@ -593,8 +602,10 @@ private fun MatchesTabContent(
     selectedSportFilter: SportKind?,
     selectedStatusFilter: SportsStatusFilter,
     selectedLeagueCode: String?,
+    searchQuery: String,
     liveCount: Int,
     followedIds: Set<String>,
+    onSearchChange: (String) -> Unit,
     onSelectSport: (SportKind?) -> Unit,
     onSelectStatus: (SportsStatusFilter) -> Unit,
     onSelectLeague: (String?) -> Unit,
@@ -607,7 +618,17 @@ private fun MatchesTabContent(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (topGames.isNotEmpty() && selectedLeagueCode == null && selectedStatusFilter == SportsStatusFilter.ALL) {
+            item {
+                androidx.compose.material3.OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = { Text("Search any club, league, country or NBA team...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("sports_search_input")
+                )
+            }
+            if (topGames.isNotEmpty() && selectedLeagueCode == null && selectedStatusFilter == SportsStatusFilter.ALL && searchQuery.isBlank()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -879,27 +900,34 @@ private fun TeamBadgeCompact(
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (!logoUrl.isNullOrBlank()) {
-            SmartEditorialImage(
-                imageUrl = logoUrl,
-                fallbackResId = R.drawable.img_sports_arena,
-                contentDescription = fullName,
-                isLogo = true,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-            )
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                border = BorderStroke(1.5.dp, WarmGold.copy(alpha = 0.7f)),
+                shadowElevation = 2.dp,
+                modifier = Modifier.size(64.dp)
+            ) {
+                SmartEditorialImage(
+                    imageUrl = logoUrl,
+                    fallbackResId = R.drawable.img_sports_arena,
+                    contentDescription = fullName,
+                    isLogo = true,
+                    logoPadding = 5.dp,
+                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                )
+            }
         } else {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
                     .background(SportsArenaSlate),
                 contentAlignment = Alignment.Center
             ) {
-                Text(abbr.take(3), style = MaterialTheme.typography.labelMedium, color = IvoryBright, fontWeight = FontWeight.Bold)
+                Text(abbr.take(3), style = MaterialTheme.typography.titleSmall, color = IvoryBright, fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = abbr.ifBlank { fullName.take(3) },
             style = MaterialTheme.typography.labelSmall,
@@ -1108,31 +1136,39 @@ private fun MatchTeamColumn(
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (!logoUrl.isNullOrBlank()) {
-            SmartEditorialImage(
-                imageUrl = logoUrl,
-                fallbackResId = R.drawable.img_sports_arena,
-                contentDescription = name,
-                isLogo = true,
-                modifier = Modifier
-                    .size(58.dp)
-                    .clip(CircleShape)
-            )
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp,
+                modifier = Modifier.size(74.dp)
+            ) {
+                SmartEditorialImage(
+                    imageUrl = logoUrl,
+                    fallbackResId = R.drawable.img_sports_arena,
+                    contentDescription = name,
+                    isLogo = true,
+                    logoPadding = 6.dp,
+                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                )
+            }
         } else {
             Box(
                 modifier = Modifier
-                    .size(58.dp)
+                    .size(74.dp)
                     .clip(CircleShape)
                     .background(SportsSoftSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Text(abbr.take(3), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = SportsArenaNavy)
+                Text(abbr.take(3), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SportsArenaNavy)
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(7.dp))
         Text(
             text = name,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis
@@ -1182,18 +1218,36 @@ private fun CompetitionsTabContent(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (comp.sport == SportKind.BASKETBALL) SportsCourtOrange else SportsArenaNavy,
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (comp.sport == SportKind.BASKETBALL) Icons.Filled.SportsBasketball else Icons.Filled.SportsSoccer,
-                                        contentDescription = null,
-                                        tint = WarmGold,
-                                        modifier = Modifier.size(20.dp)
+                            if (!comp.logoUrl.isNullOrBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    SmartEditorialImage(
+                                        imageUrl = comp.logoUrl,
+                                        fallbackResId = null,
+                                        contentDescription = comp.name,
+                                        isLogo = true,
+                                        logoPadding = 4.dp,
+                                        modifier = Modifier.fillMaxSize()
                                     )
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (comp.sport == SportKind.BASKETBALL) SportsCourtOrange else SportsArenaNavy,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (comp.sport == SportKind.BASKETBALL) Icons.Filled.SportsBasketball else Icons.Filled.SportsSoccer,
+                                            contentDescription = null,
+                                            tint = WarmGold,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.width(12.dp))
@@ -1383,11 +1437,12 @@ private fun TablesTabContent(
                                             fallbackResId = R.drawable.img_sports_arena,
                                             contentDescription = row.teamName,
                                             isLogo = true,
+                                            logoPadding = 2.dp,
                                             modifier = Modifier
-                                                .size(22.dp)
+                                                .size(36.dp)
                                                 .clip(CircleShape)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
                                     }
                                     Text(
                                         text = row.teamName,
@@ -1735,9 +1790,9 @@ private fun MatchDetailSheet(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (match.status == MatchStatus.FINISHED) {
-                                    "No official or properly licensed highlight video is linked for this completed match yet. Add a licensed video feed in SPORTY_TV_SCHEDULE_URL to play highlights inside the app."
+                                    "Official highlight video is not yet published for this match. Check back or browse the Match Center stats and report."
                                 } else {
-                                    "Configure an authorized HLS (.m3u8) or MP4 URL in SPORTY_TV_STREAM_URL to watch live matches inside this screen without external redirects."
+                                    "Live stream will appear here inside the app when an official broadcast feed is available."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

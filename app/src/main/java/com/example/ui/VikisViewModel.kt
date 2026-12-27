@@ -393,9 +393,16 @@ class VikisViewModel(
 
     fun loadLeagueTeams(comp: CompetitionInfo) {
         viewModelScope.launch {
-            _isLoadingLeagueTeams.value = true
-            _selectedLeagueTeams.value = runCatching { sportyTvRepository.fetchTeams(comp) }
+            val cached = sportyTvRepository.loadCachedTeams(comp)
+            if (cached.isNotEmpty()) {
+                _selectedLeagueTeams.value = cached
+            }
+            _isLoadingLeagueTeams.value = cached.isEmpty()
+            val live = runCatching { sportyTvRepository.fetchTeams(comp) }
                 .getOrDefault(emptyList())
+            if (live.isNotEmpty()) {
+                _selectedLeagueTeams.value = live
+            }
             _isLoadingLeagueTeams.value = false
         }
     }
@@ -454,7 +461,16 @@ class VikisViewModel(
                 _sportyScheduleState.value = SportyScheduleState.Loading
             }
             try {
-                val synced = sportyTvRepository.syncMatches()
+                val synced = sportyTvRepository.syncMatches(
+                    onPartial = { partial ->
+                        _sportyScheduleState.value = SportyScheduleState.Loaded(
+                            matches = partial.matches,
+                            lastUpdatedMs = partial.lastUpdatedMs,
+                            isRefreshing = true,
+                            note = partial.note
+                        )
+                    }
+                )
                 _sportyScheduleState.value = SportyScheduleState.Loaded(
                     matches = synced.matches,
                     lastUpdatedMs = synced.lastUpdatedMs,
@@ -462,10 +478,11 @@ class VikisViewModel(
                     note = synced.note
                 )
             } catch (e: Exception) {
+                val latest = (_sportyScheduleState.value as? SportyScheduleState.Loaded)
                 _sportyScheduleState.value = SportyScheduleState.Error(
                     message = e.localizedMessage ?: "Unable to refresh match schedules right now.",
-                    cachedMatches = current?.matches.orEmpty(),
-                    lastUpdatedMs = current?.lastUpdatedMs ?: 0L
+                    cachedMatches = latest?.matches ?: current?.matches.orEmpty(),
+                    lastUpdatedMs = latest?.lastUpdatedMs ?: current?.lastUpdatedMs ?: 0L
                 )
             }
         }
@@ -587,7 +604,8 @@ class VikisViewModel(
 
     fun loadLeagueTable(comp: CompetitionInfo) {
         viewModelScope.launch {
-            _tableState.value = LeagueTableState(
+            val cached = sportyTvRepository.loadCachedStandings(comp)
+            _tableState.value = cached?.copy(isLoading = false) ?: LeagueTableState(
                 leagueCode = comp.code,
                 leagueName = comp.name,
                 sport = comp.sport,
@@ -673,16 +691,21 @@ class VikisViewModel(
     fun refreshNpflHub() {
         val npflComp = SportyTvRepository.COMPETITIONS.firstOrNull { it.code == "nga.1" } ?: return
         viewModelScope.launch {
-            _npflTableState.value = (_npflTableState.value ?: LeagueTableState(
+            val cachedTable = sportyTvRepository.loadCachedStandings(npflComp)
+            _npflTableState.value = cachedTable ?: (_npflTableState.value ?: LeagueTableState(
                 leagueCode = npflComp.code,
                 leagueName = npflComp.name,
                 sport = npflComp.sport,
                 rows = emptyList(),
                 isLoading = true
-            )).copy(isLoading = true)
+            ))
             _npflTableState.value = sportyTvRepository.fetchStandings(npflComp)
         }
         viewModelScope.launch {
+            val cachedTeams = sportyTvRepository.loadCachedTeams(npflComp)
+            if (cachedTeams.isNotEmpty() && _npflTeams.value.isEmpty()) {
+                _npflTeams.value = cachedTeams
+            }
             val teams = runCatching { sportyTvRepository.fetchTeams(npflComp) }.getOrDefault(emptyList())
             if (teams.isNotEmpty()) _npflTeams.value = teams
         }
@@ -707,16 +730,21 @@ class VikisViewModel(
     fun refreshNbaHub() {
         val nbaComp = SportyTvRepository.COMPETITIONS.firstOrNull { it.code == "nba" } ?: return
         viewModelScope.launch {
-            _nbaTableState.value = (_nbaTableState.value ?: LeagueTableState(
+            val cachedTable = sportyTvRepository.loadCachedStandings(nbaComp)
+            _nbaTableState.value = cachedTable ?: (_nbaTableState.value ?: LeagueTableState(
                 leagueCode = nbaComp.code,
                 leagueName = nbaComp.name,
                 sport = nbaComp.sport,
                 rows = emptyList(),
                 isLoading = true
-            )).copy(isLoading = true)
+            ))
             _nbaTableState.value = sportyTvRepository.fetchStandings(nbaComp)
         }
         viewModelScope.launch {
+            val cachedTeams = sportyTvRepository.loadCachedTeams(nbaComp)
+            if (cachedTeams.isNotEmpty() && _nbaTeams.value.isEmpty()) {
+                _nbaTeams.value = cachedTeams
+            }
             val teams = runCatching { sportyTvRepository.fetchTeams(nbaComp) }.getOrDefault(emptyList())
             if (teams.isNotEmpty()) _nbaTeams.value = teams
         }

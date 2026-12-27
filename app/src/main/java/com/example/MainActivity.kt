@@ -195,9 +195,12 @@ class MainActivity : ComponentActivity() {
             spotifyCallbackFlow.value = it
         }
         val okHttp = OkHttpClient.Builder()
+            .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
-                    .header("User-Agent", "VikisMediaHouseApp/4.0 (https://vikis-media-house-2cf.pages.dev)")
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36")
+                    .header("Accept", "image/webp,image/png,image/jpeg,image/*,*/*;q=0.8")
                     .build()
                 chain.proceed(req)
             }
@@ -205,6 +208,8 @@ class MainActivity : ComponentActivity() {
         Coil.setImageLoader(
             ImageLoader.Builder(applicationContext)
                 .okHttpClient(okHttp)
+                .crossfade(true)
+                .respectCacheHeaders(false)
                 .build()
         )
         setContent {
@@ -480,7 +485,7 @@ private fun AuthenticatedVikisShell(
                                 modifier = Modifier.padding(start = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                BrandEmblem(size = 34.dp)
+                                BrandEmblem(size = 40.dp)
                             }
                         }
                     },
@@ -641,6 +646,7 @@ private fun AuthenticatedVikisShell(
                                     profileState = profileState,
                                     bookmarksState = bookmarksState,
                                     newsroomState = newsroomState,
+                                    sportyScheduleState = sportyScheduleState,
                                     unreadCount = unreadCount,
                                     isActionLoading = isActionLoading,
                                     onStartTrial = { viewModel.activateFreeTrial() },

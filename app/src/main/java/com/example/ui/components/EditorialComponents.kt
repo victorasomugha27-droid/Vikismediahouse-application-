@@ -89,16 +89,16 @@ fun BrandEmblem(
     Surface(
         modifier = modifier.size(size),
         shape = CircleShape,
-        color = ForestGreen,
+        color = ForestGreenDeep,
         border = BorderStroke(1.5.dp, WarmGold)
     ) {
         Image(
             painter = painterResource(id = R.drawable.ic_vikis_logo),
-            contentDescription = "Viki's Media House logo",
-            contentScale = ContentScale.Crop,
+            contentDescription = "Viki's Media House official logo",
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
+                .padding((size.value * 0.08f).dp)
         )
     }
 }

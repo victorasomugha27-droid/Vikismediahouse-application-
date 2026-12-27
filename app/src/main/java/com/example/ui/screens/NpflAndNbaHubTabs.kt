@@ -583,7 +583,8 @@ private fun FootballStandingsCard(
                             fallbackResId = null,
                             contentDescription = row.teamName,
                             isLogo = true,
-                            modifier = Modifier.size(28.dp).clip(CircleShape)
+                            logoPadding = 2.dp,
+                            modifier = Modifier.size(36.dp).clip(CircleShape)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -664,7 +665,8 @@ private fun NbaConferenceStandingsCard(
                             fallbackResId = null,
                             contentDescription = row.teamName,
                             isLogo = true,
-                            modifier = Modifier.size(28.dp).clip(CircleShape)
+                            logoPadding = 2.dp,
+                            modifier = Modifier.size(36.dp).clip(CircleShape)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -722,17 +724,25 @@ private fun LeagueTeamGridCard(
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 if (!team.logoUrl.isNullOrBlank()) {
-                    SmartEditorialImage(
-                        imageUrl = team.logoUrl,
-                        fallbackResId = null,
-                        contentDescription = team.name,
-                        isLogo = true,
-                        modifier = Modifier.size(48.dp).clip(CircleShape)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.size(68.dp)
+                    ) {
+                        SmartEditorialImage(
+                            imageUrl = team.logoUrl,
+                            fallbackResId = null,
+                            contentDescription = team.name,
+                            isLogo = true,
+                            logoPadding = 5.dp,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                    }
                 } else {
-                    Surface(shape = CircleShape, color = SportsArenaNavy, modifier = Modifier.size(48.dp)) {
+                    Surface(shape = CircleShape, color = SportsArenaNavy, modifier = Modifier.size(68.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Groups, contentDescription = null, tint = WarmGold, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Filled.Groups, contentDescription = null, tint = WarmGold, modifier = Modifier.size(28.dp))
                         }
                     }
                 }
@@ -804,9 +814,10 @@ private fun CompactFixtureRowCard(
                             fallbackResId = null,
                             contentDescription = match.homeTeam,
                             isLogo = true,
-                            modifier = Modifier.size(32.dp).clip(CircleShape)
+                            logoPadding = 3.dp,
+                            modifier = Modifier.size(48.dp).clip(CircleShape)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(match.homeTeam, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -820,13 +831,14 @@ private fun CompactFixtureRowCard(
                 Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                     Text(match.awayTeam, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     if (!match.awayLogoUrl.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         SmartEditorialImage(
                             imageUrl = match.awayLogoUrl,
                             fallbackResId = null,
                             contentDescription = match.awayTeam,
                             isLogo = true,
-                            modifier = Modifier.size(32.dp).clip(CircleShape)
+                            logoPadding = 3.dp,
+                            modifier = Modifier.size(48.dp).clip(CircleShape)
                         )
                     }
                 }

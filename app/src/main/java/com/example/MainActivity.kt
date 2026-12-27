@@ -117,10 +117,12 @@ import com.example.ui.theme.IvoryBright
 import com.example.ui.theme.VikisMediaTheme
 import com.example.ui.theme.WarmGold
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import android.util.Log
 
 private object AppRoutes {
     const val HOME = "home"
@@ -169,7 +171,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        NewsSyncWorker.schedule(applicationContext)
+        try {
+            if (FirebaseApp.initializeApp(applicationContext) == null) {
+                Log.e("VikisMedia", "Firebase is not configured; account features will be unavailable.")
+            }
+        } catch (e: Exception) {
+            Log.e("VikisMedia", "Firebase initialization failed; continuing without account features.", e)
+        }
+        try {
+            NewsSyncWorker.schedule(applicationContext)
+        } catch (e: Exception) {
+            Log.e("VikisMedia", "Background news sync could not be scheduled.", e)
+        }
         intent?.data?.takeIf { it.scheme == "vikismedia" && it.host == "spotify-callback" }?.let {
             spotifyCallbackFlow.value = it
         }
@@ -203,14 +216,26 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun VikisMediaRoot() {
-    var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseAvailable = remember(context) {
+        runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+    }
+    var currentUser by remember(firebaseAvailable) {
+        mutableStateOf<FirebaseUser?>(
+            if (firebaseAvailable) runCatching { Firebase.auth.currentUser }.getOrNull() else null
+        )
+    }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    DisposableEffect(firebaseAvailable) {
+        if (!firebaseAvailable) {
+            onDispose {}
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser

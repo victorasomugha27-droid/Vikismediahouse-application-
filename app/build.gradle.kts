@@ -10,12 +10,12 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(38) { minorApiLevel = 0 } }
+  compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
     applicationId = "com.aistudio.vikismedia.vmhaxq"
     minSdk = 24
-    targetSdk = 38
+    targetSdk = 37
     versionCode = 16
     versionName = "16.0"
 

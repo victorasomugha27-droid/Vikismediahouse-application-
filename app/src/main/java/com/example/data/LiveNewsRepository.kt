@@ -64,12 +64,16 @@ class LiveNewsRepository(
         // Current Affairs — Nigeria, Africa & International
         RssSource("Punch News", "https://punchng.com/feed/", "Current Affairs", 35),
         RssSource("Punch Metro", "https://punchng.com/topics/metro-plus/feed/", "Current Affairs", 35),
+        RssSource("Arise News", "https://www.arise.tv/feed/", "Current Affairs", 35, "Nigeria", true),
         RssSource("Vanguard News", "https://www.vanguardngr.com/feed/", "Current Affairs", 30),
         RssSource("Daily Post Nigeria", "https://dailypost.ng/feed/", "Current Affairs", 30),
         RssSource("Channels TV", "https://www.channelstv.com/feed/", "Current Affairs", 25),
         RssSource("Premium Times", "https://www.premiumtimesng.com/feed", "Current Affairs", 25),
+        RssSource("BBC News Top", "https://feeds.bbci.co.uk/news/rss.xml", "Current Affairs", 35, "International"),
         RssSource("BBC Africa", "https://feeds.bbci.co.uk/news/world/africa/rss.xml", "Current Affairs", 40),
         RssSource("BBC World", "https://feeds.bbci.co.uk/news/world/rss.xml", "Current Affairs", 40),
+        RssSource("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml", "Current Affairs", 35, "International", true),
+        RssSource("CNN World", "http://rss.cnn.com/rss/edition_world.rss", "Current Affairs", 30, "International", true),
 
         // Business
         RssSource("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "Business", 50),
@@ -125,6 +129,8 @@ class LiveNewsRepository(
         RssSource("Google News • World Politics", "https://news.google.com/rss/search?q=world+politics+diplomacy+election&hl=en-US&gl=US&ceid=US:en", "Politics", 40, "International", true),
         RssSource("Google News • Global Economy", "https://news.google.com/rss/search?q=global+economy+markets+central+bank&hl=en-US&gl=US&ceid=US:en", "Economy", 40, "International", true),
         RssSource("Google News • World Sports", "https://news.google.com/rss/search?q=Champions+League+OR+Premier+League+OR+NBA+latest&hl=en-US&gl=US&ceid=US:en", "Sports", 45, "International", true),
+        RssSource("Google News • Premier League", "https://news.google.com/rss/search?q=%22Premier+League%22+news+OR+site:premierleague.com&hl=en-GB&gl=GB&ceid=GB:en", "Sports", 40, "International", true),
+        RssSource("Google News • YouTube News", "https://news.google.com/rss/search?q=CNN+OR+BBC+OR+Arise+OR+%22Al+Jazeera%22+OR+%22Sky+Sports%22+YouTube+news&hl=en-NG&gl=NG&ceid=NG:en", "Current Affairs", 30, "International", true),
         RssSource("Google News • Global Lifestyle", "https://news.google.com/rss/search?q=lifestyle+wellness+culture+travel+trends&hl=en-US&gl=US&ceid=US:en", "Lifestyle", 30, "International", true)
     )
 
@@ -754,6 +760,11 @@ class LiveNewsRepository(
         fun formatTimestampShort(epochMs: Long): String {
             if (epochMs <= 0L) return "Not synced yet"
             return SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(epochMs))
+        }
+
+        fun formatFullDateTime(epochMs: Long): String {
+            if (epochMs <= 0L) return "Date & time unavailable"
+            return SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault()).format(Date(epochMs))
         }
 
         fun smartDrawableForStory(

@@ -286,16 +286,23 @@ private fun LeaderRowCard(
             }
             Spacer(modifier = Modifier.width(10.dp))
             if (!entry.headshotUrl.isNullOrBlank()) {
-                SmartEditorialImage(
-                    imageUrl = entry.headshotUrl,
-                    fallbackResId = R.drawable.img_sports_arena,
-                    contentDescription = entry.name,
-                    modifier = Modifier.size(40.dp).clip(CircleShape)
-                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = SportsSoftSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    SmartEditorialImage(
+                        imageUrl = entry.headshotUrl,
+                        fallbackResId = R.drawable.img_sports_arena,
+                        contentDescription = entry.name,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                    )
+                }
             } else {
-                Surface(shape = CircleShape, color = SportsSoftSurface, modifier = Modifier.size(40.dp)) {
+                Surface(shape = RoundedCornerShape(10.dp), color = SportsSoftSurface, modifier = Modifier.size(52.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Person, contentDescription = null, tint = SportsArenaNavy, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Person, contentDescription = null, tint = SportsArenaNavy, modifier = Modifier.size(26.dp))
                     }
                 }
             }

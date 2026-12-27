@@ -276,4 +276,93 @@ object TheSportsDbClient {
         }
         return 0L
     }
+
+    private val playerPortraitCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val teamPortraitsCache = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
+    /**
+     * Fetches a real player passport/portrait URL (strCutout preferred, else strThumb/strRender)
+     * from TheSportsDB public API v1 (key "123") with in-memory caching.
+     */
+    fun fetchPlayerPortrait(client: OkHttpClient, playerName: String): String? {
+        val clean = playerName.trim()
+        if (clean.length < 3) return null
+        val key = clean.lowercase(Locale.US)
+        playerPortraitCache[key]?.let { return it.ifBlank { null } }
+
+        val result = runCatching {
+            val encoded = URLEncoder.encode(clean.replace(' ', '_'), "UTF-8")
+            val url = "$BASE_URL/searchplayers.php?p=$encoded"
+            val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string().orEmpty()
+                if (!body.trimStart().startsWith("{")) return@use null
+                val arr = JSONObject(body).optJSONArray("player") ?: return@use null
+                val first = arr.optJSONObject(0) ?: return@use null
+                val portrait = listOf(
+                    first.optString("strCutout"),
+                    first.optString("strThumb"),
+                    first.optString("strRender")
+                ).firstOrNull { LiveNewsRepository.isSafeHttpUrl(it) }
+                portrait
+            }
+        }.getOrNull()
+
+        playerPortraitCache[key] = result.orEmpty()
+        return result
+    }
+
+    /**
+     * Looks up a club on TheSportsDB and returns a lowercase-player-name -> portrait URL map
+     * using lookup_all_players.php so soccer squads without ESPN headshots display real portraits.
+     */
+    fun fetchTeamPortraits(client: OkHttpClient, teamName: String): Map<String, String> {
+        val clean = teamName.trim()
+        if (clean.length < 3) return emptyMap()
+        val key = clean.lowercase(Locale.US)
+        teamPortraitsCache[key]?.let { return it }
+
+        val map = runCatching {
+            val encoded = URLEncoder.encode(clean, "UTF-8")
+            val searchUrl = "$BASE_URL/searchteams.php?t=$encoded"
+            val req = Request.Builder().url(searchUrl).header("User-Agent", USER_AGENT).build()
+            val tsdbTeamId = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string().orEmpty()
+                if (!body.trimStart().startsWith("{")) return@use null
+                JSONObject(body).optJSONArray("teams")?.optJSONObject(0)?.optString("idTeam")
+                    ?.takeIf { it.isNotBlank() && it != "null" }
+            } ?: return@runCatching emptyMap()
+
+            val rosterUrl = "$BASE_URL/lookup_all_players.php?id=$tsdbTeamId"
+            val rReq = Request.Builder().url(rosterUrl).header("User-Agent", USER_AGENT).build()
+            client.newCall(rReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyMap()
+                val body = resp.body?.string().orEmpty()
+                if (!body.trimStart().startsWith("{")) return@use emptyMap()
+                val arr = JSONObject(body).optJSONArray("player") ?: return@use emptyMap()
+                buildMap {
+                    for (i in 0 until arr.length()) {
+                        val p = arr.optJSONObject(i) ?: continue
+                        val pName = p.optString("strPlayer").trim().lowercase(Locale.US)
+                        if (pName.isBlank()) continue
+                        val img = listOf(
+                            p.optString("strCutout"),
+                            p.optString("strThumb"),
+                            p.optString("strRender")
+                        ).firstOrNull { LiveNewsRepository.isSafeHttpUrl(it) } ?: continue
+                        put(pName, img)
+                        // Also cache individual lookup key
+                        playerPortraitCache[pName] = img
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+
+        if (map.isNotEmpty()) {
+            teamPortraitsCache[key] = map
+        }
+        return map
+    }
 }

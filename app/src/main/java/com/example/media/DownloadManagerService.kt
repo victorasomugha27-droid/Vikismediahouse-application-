@@ -89,6 +89,10 @@ class DownloadManagerService(
         ).apply { mkdirs() }
     private val registryFile = File(appContext.filesDir, "downloads_registry.json")
 
+    private val prefs = appContext.getSharedPreferences("vikis_downloads_prefs", Context.MODE_PRIVATE)
+    private val _autoExportToPhone = MutableStateFlow(prefs.getBoolean(KEY_AUTO_EXPORT_TO_PHONE, true))
+    val autoExportToPhone: StateFlow<Boolean> = _autoExportToPhone.asStateFlow()
+
     private val _downloads = MutableStateFlow<List<DownloadItem>>(emptyList())
     val downloads: StateFlow<List<DownloadItem>> = _downloads.asStateFlow()
 
@@ -96,6 +100,11 @@ class DownloadManagerService(
 
     init {
         loadRegistry()
+    }
+
+    fun setAutoExportToPhone(enabled: Boolean) {
+        _autoExportToPhone.value = enabled
+        prefs.edit().putBoolean(KEY_AUTO_EXPORT_TO_PHONE, enabled).apply()
     }
 
     fun enqueueDownload(
@@ -297,6 +306,9 @@ class DownloadManagerService(
                             errorMessage = null
                         )
                     }
+                    if (_autoExportToPhone.value) {
+                        exportToDeviceMediaStore(id)
+                    }
                 }
             } catch (ce: CancellationException) {
                 // Pause/cancel handled by caller state update
@@ -397,6 +409,7 @@ class DownloadManagerService(
 
     companion object {
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) VikisMediaHouse/6.0"
+        private const val KEY_AUTO_EXPORT_TO_PHONE = "auto_export_to_phone"
 
         fun detectMediaKind(mimeType: String, url: String): DownloadMediaKind {
             val m = mimeType.lowercase(Locale.US)

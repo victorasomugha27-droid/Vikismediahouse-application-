@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ArticleKind
 import com.example.data.EditorialArticlesCatalog
+import com.example.data.EditorialRewriteItem
 import com.example.data.LiveNewsRepository
 import com.example.data.MediaBookmark
 import com.example.data.NewsroomArticle
@@ -87,6 +89,7 @@ private const val NEWS_PAGE_SIZE = 25
 private val LOCATION_SCOPES = listOf("All", "Abia State", "Nigeria", "International")
 private val CATEGORY_TABS = listOf(
     "Trending",
+    "Viki’s Desk",
     "Politics",
     "Economy",
     "Business",
@@ -101,6 +104,8 @@ private val CATEGORY_TABS = listOf(
 fun NewsroomScreen(
     newsroomState: NewsroomFeedState,
     bookmarks: List<MediaBookmark>,
+    editorialRewrites: List<EditorialRewriteItem> = emptyList(),
+    onPublishRewrite: (EditorialRewriteItem) -> Unit = {},
     onRefresh: () -> Unit,
     onToggleArticleBookmark: (NewsroomArticle, Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -112,6 +117,7 @@ fun NewsroomScreen(
     var visibleCount by remember(selectedRegion, selectedTab, searchQuery) { mutableIntStateOf(NEWS_PAGE_SIZE) }
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
     var readingArticle by remember { mutableStateOf<NewsroomArticle?>(null) }
+    var rewritingArticle by remember { mutableStateOf<NewsroomArticle?>(null) }
     val listState = rememberLazyListState()
 
     val shareArticle: (NewsroomArticle) -> Unit = { article ->
@@ -143,25 +149,23 @@ fun NewsroomScreen(
     }
     val isRefreshing = (newsroomState as? NewsroomFeedState.Loaded)?.isRefreshing == true
 
-    val allArticles = remember(rawArticles) {
-        rawArticles.filter { !it.isDemoSlot && it.kind != ArticleKind.DEMO_SLOT }
+    val deskArticles = remember(editorialRewrites) {
+        editorialRewrites.map { it.toNewsroomArticle() }
     }
-    val photoStoryCount = remember(allArticles) {
-        allArticles.count { LiveNewsRepository.isValidNewsPhotoUrl(it.imageUrl) }
-    }
-    val editorialCount = remember(allArticles) {
-        allArticles.count { it.kind == ArticleKind.EDITORIAL || it.kind == ArticleKind.OPINION }
+    val allArticles = remember(rawArticles, deskArticles) {
+        deskArticles + rawArticles.filter { !it.isDemoSlot && it.kind != ArticleKind.DEMO_SLOT }
     }
 
-    val filteredArticles = remember(selectedRegion, selectedTab, searchQuery, allArticles) {
+    val filteredArticles = remember(selectedRegion, selectedTab, searchQuery, allArticles, deskArticles) {
         val q = searchQuery.trim().lowercase()
-        allArticles.filter { art ->
+        val base = if (selectedTab == "Viki’s Desk") deskArticles else allArticles
+        base.filter { art ->
             val region = art.regionScope.ifBlank {
                 LiveNewsRepository.inferRegionScope(art.title, art.category, art.sourceName)
             }
             val matchesRegion = selectedRegion == "All" || region.equals(selectedRegion, ignoreCase = true)
             val matchesTab = when (selectedTab) {
-                "Trending" -> true
+                "Trending", "Viki’s Desk" -> true
                 "Editorials" -> art.kind == ArticleKind.EDITORIAL || art.kind == ArticleKind.OPINION
                 "Politics" -> art.category.equals("Politics", true) ||
                     art.title.contains("politic", true) || art.title.contains("governor", true) ||
@@ -255,15 +259,20 @@ fun NewsroomScreen(
                     }
                 }
 
-                // Clean live newsroom summary strip
+                // Clean section label strip (no numeric news counts shown)
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        NewsMetricChip("${allArticles.size}", "Cached", ForestGreen, Modifier.weight(1f))
-                        NewsMetricChip("$photoStoryCount", "With Photo", ForestGreenDeep, Modifier.weight(1f))
-                        NewsMetricChip("$editorialCount", "Editorials", SportsEditorialGold, Modifier.weight(1f))
+                        Text(
+                            text = "Sections & Verified Sources • Punch, Arise, CNN, Al Jazeera, Sky Sports, BBC, Premier League, ESPN & YouTube News",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
                     }
                 }
 
@@ -331,8 +340,8 @@ fun NewsroomScreen(
                                 onClick = { selectedTab = tab },
                                 label = { Text(tab) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = if (tab == "Editorials") SportsEditorialGold else ForestGreen,
-                                    selectedLabelColor = if (tab == "Editorials") Color.White else WarmGold
+                                    selectedContainerColor = if (tab == "Editorials" || tab == "Viki’s Desk") SportsEditorialGold else ForestGreen,
+                                    selectedLabelColor = if (tab == "Editorials" || tab == "Viki’s Desk") Color.White else WarmGold
                                 ),
                                 modifier = Modifier.testTag("news_tab_${tab.lowercase().replace(" ", "_")}")
                             )
@@ -347,11 +356,14 @@ fun NewsroomScreen(
                 if (filteredArticles.isEmpty()) {
                     item {
                         EmptyStateCard(
-                            title = "No matching stories",
-                            message = if (searchQuery.isNotBlank()) {
-                                "No stories matched \"$searchQuery\". Clear your search or switch beats."
-                            } else {
-                                "No stories found in $selectedTab right now. Tap refresh or choose All."
+                            title = if (selectedTab == "Viki’s Desk") "No desk rewrites yet" else "No matching stories",
+                            message = when {
+                                selectedTab == "Viki’s Desk" ->
+                                    "Tap the Rewrite button on any news story to select, rewrite, and publish it for Viki’s Media House with full author & source attribution."
+                                searchQuery.isNotBlank() ->
+                                    "No stories matched \"$searchQuery\". Clear your search or switch sections."
+                                else ->
+                                    "No stories found in $selectedTab right now. Tap refresh or choose another section."
                             },
                             icon = Icons.Filled.Public
                         )
@@ -366,7 +378,8 @@ fun NewsroomScreen(
                                 isLead = true,
                                 onOpen = { readingArticle = lead },
                                 onToggleSave = { onToggleArticleBookmark(lead, bookmarkedIds.contains(lead.id)) },
-                                onShare = { shareArticle(lead) }
+                                onShare = { shareArticle(lead) },
+                                onRewrite = { rewritingArticle = lead }
                             )
                         }
                     }
@@ -386,6 +399,7 @@ fun NewsroomScreen(
                                         onOpen = { readingArticle = article },
                                         onToggleSave = { onToggleArticleBookmark(article, bookmarkedIds.contains(article.id)) },
                                         onShare = { shareArticle(article) },
+                                        onRewrite = { rewritingArticle = article },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -400,15 +414,15 @@ fun NewsroomScreen(
                                 isLead = false,
                                 onOpen = { readingArticle = article },
                                 onToggleSave = { onToggleArticleBookmark(article, bookmarkedIds.contains(article.id)) },
-                                onShare = { shareArticle(article) }
+                                onShare = { shareArticle(article) },
+                                onRewrite = { rewritingArticle = article }
                             )
                         }
                     }
 
-                    // Pagination footer
+                    // Pagination footer (no numeric counts displayed)
                     if (visibleCount < filteredArticles.size) {
                         item {
-                            val remaining = filteredArticles.size - visibleCount
                             OutlinedButton(
                                 onClick = { visibleCount += NEWS_PAGE_SIZE },
                                 modifier = Modifier
@@ -416,13 +430,13 @@ fun NewsroomScreen(
                                     .height(48.dp)
                                     .testTag("news_load_more_button")
                             ) {
-                                Text("Load More Stories ($remaining remaining)")
+                                Text("Load More Stories")
                             }
                         }
                     }
                     item {
                         Text(
-                            text = "Showing ${pagedArticles.size} of ${filteredArticles.size} stories. Image credits and original sources are attributed on every report.",
+                            text = "Viki’s Media House • Original writers, outlets, exact dates & times are preserved on every report.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 12.dp)
@@ -478,13 +492,12 @@ fun NewsroomScreen(
                     Text(
                         text = listOfNotNull(
                             article.category,
-                            article.publishedLabel.takeIf { it.isNotBlank() },
-                            article.readTime.takeIf { it.isNotBlank() }
+                            LiveNewsRepository.formatFullDateTime(article.publishedEpochMs)
                         ).joinToString(" • "),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.tertiary,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -551,6 +564,22 @@ fun NewsroomScreen(
                         Text("Share", maxLines = 1)
                     }
                 }
+                OutlinedButton(
+                    onClick = {
+                        val target = article
+                        readingArticle = null
+                        rewritingArticle = target
+                    },
+                    border = BorderStroke(1.dp, SportsEditorialGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("reader_rewrite_button")
+                ) {
+                    Icon(Icons.Filled.EditNote, contentDescription = null, tint = SportsEditorialGold, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Rewrite for Viki’s Media House", color = SportsEditorialGold)
+                }
                 if (article.sourceName.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -570,6 +599,16 @@ fun NewsroomScreen(
             }
         }
     }
+    rewritingArticle?.let { target ->
+        EditorialRewriteSheet(
+            article = target,
+            onPublish = { item ->
+                onPublishRewrite(item)
+                selectedTab = "Viki’s Desk"
+            },
+            onDismiss = { rewritingArticle = null }
+        )
+    }
 }
 
 @Composable
@@ -580,6 +619,7 @@ private fun EditorialStoryCard(
     onOpen: () -> Unit,
     onToggleSave: () -> Unit,
     onShare: () -> Unit,
+    onRewrite: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -700,6 +740,17 @@ private fun EditorialStoryCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                    IconButton(
+                        onClick = onRewrite,
+                        modifier = Modifier.testTag("rewrite_${article.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.EditNote,
+                            contentDescription = "Rewrite for Viki’s Desk",
+                            tint = SportsEditorialGold,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                     IconButton(onClick = onShare) {
                         Icon(

@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -97,6 +98,8 @@ fun DownloaderScreen(
     onRetryDownload: (String) -> Unit,
     onDeleteDownload: (String) -> Unit,
     onExportToGallery: (String) -> Unit,
+    autoExportToPhone: Boolean = true,
+    onToggleAutoExportToPhone: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
@@ -417,10 +420,45 @@ fun DownloaderScreen(
             ) {
                 item {
                     EditorialSectionHeader(
-                        eyebrow = "Local Storage Library",
+                        eyebrow = "Local & Phone Storage Library",
                         title = "In-App Downloads",
-                        subtitle = "Pause, resume, play offline, or save straight to your device Gallery / Downloads."
+                        subtitle = "Pause, resume, play offline, and save files straight into your phone’s Gallery, Music, or Downloads folder."
                     )
+                }
+
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = "Auto-save downloads to phone",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Automatically copy completed videos, songs & images to Movies / Music / Pictures / Downloads.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = autoExportToPhone,
+                                onCheckedChange = onToggleAutoExportToPhone,
+                                modifier = Modifier.testTag("auto_export_phone_switch")
+                            )
+                        }
+                    }
                 }
 
                 if (downloads.isEmpty()) {
@@ -610,7 +648,7 @@ private fun DownloadLibraryItemCard(
                         ) {
                             Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (item.exportedToGallery) "Saved ✓" else "Save to Device", maxLines = 1)
+                            Text(if (item.exportedToGallery) "On Phone ✓" else "Save to Phone", maxLines = 1)
                         }
                     }
                 }

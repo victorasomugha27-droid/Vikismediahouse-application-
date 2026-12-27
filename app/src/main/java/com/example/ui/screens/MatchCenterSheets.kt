@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -912,16 +913,23 @@ fun ClubProfileSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (!pl.headshotUrl.isNullOrBlank()) {
-                                SmartEditorialImage(
-                                    imageUrl = pl.headshotUrl,
-                                    fallbackResId = R.drawable.img_sports_arena,
-                                    contentDescription = pl.name,
-                                    modifier = Modifier.size(38.dp).clip(CircleShape)
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = SportsSoftSurface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    SmartEditorialImage(
+                                        imageUrl = pl.headshotUrl,
+                                        fallbackResId = R.drawable.img_sports_arena,
+                                        contentDescription = pl.name,
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                    )
+                                }
                             } else {
-                                Surface(shape = CircleShape, color = SportsSoftSurface, modifier = Modifier.size(38.dp)) {
+                                Surface(shape = RoundedCornerShape(10.dp), color = SportsSoftSurface, modifier = Modifier.size(48.dp)) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Filled.Person, contentDescription = null, tint = SportsArenaNavy, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Filled.Person, contentDescription = null, tint = SportsArenaNavy, modifier = Modifier.size(24.dp))
                                     }
                                 }
                             }

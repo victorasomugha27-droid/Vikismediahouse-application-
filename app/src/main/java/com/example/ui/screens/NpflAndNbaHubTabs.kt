@@ -117,7 +117,7 @@ fun NpflHubTabContent(
         "Table (${tableState?.rows?.size ?: 0})",
         "Clubs (${teams.size})",
         "Fixtures (${npflMatches.size})",
-        "News & Transfers (${newsItems.size})"
+        "News & Transfers"
     )
 
     LazyColumn(
@@ -351,7 +351,7 @@ fun NbaHubTabContent(
         "Western (${westRows.size})",
         "Teams (${teams.size})",
         "Fixtures (${nbaMatches.size})",
-        "NBA News (${newsItems.size})"
+        "NBA News"
     )
 
     LazyColumn(
@@ -583,9 +583,9 @@ private fun FootballStandingsCard(
                             fallbackResId = null,
                             contentDescription = row.teamName,
                             isLogo = true,
-                            modifier = Modifier.size(22.dp).clip(CircleShape)
+                            modifier = Modifier.size(28.dp).clip(CircleShape)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
                         text = row.teamName,
@@ -664,9 +664,9 @@ private fun NbaConferenceStandingsCard(
                             fallbackResId = null,
                             contentDescription = row.teamName,
                             isLogo = true,
-                            modifier = Modifier.size(22.dp).clip(CircleShape)
+                            modifier = Modifier.size(28.dp).clip(CircleShape)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
                         text = row.teamAbbr.ifBlank { row.teamName },
@@ -727,12 +727,12 @@ private fun LeagueTeamGridCard(
                         fallbackResId = null,
                         contentDescription = team.name,
                         isLogo = true,
-                        modifier = Modifier.size(36.dp).clip(CircleShape)
+                        modifier = Modifier.size(48.dp).clip(CircleShape)
                     )
                 } else {
-                    Surface(shape = CircleShape, color = SportsArenaNavy, modifier = Modifier.size(36.dp)) {
+                    Surface(shape = CircleShape, color = SportsArenaNavy, modifier = Modifier.size(48.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Groups, contentDescription = null, tint = WarmGold, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Groups, contentDescription = null, tint = WarmGold, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -797,15 +797,39 @@ private fun CompactFixtureRowCard(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(match.homeTeam, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    if (!match.homeLogoUrl.isNullOrBlank()) {
+                        SmartEditorialImage(
+                            imageUrl = match.homeLogoUrl,
+                            fallbackResId = null,
+                            contentDescription = match.homeTeam,
+                            isLogo = true,
+                            modifier = Modifier.size(32.dp).clip(CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(match.homeTeam, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 Text(
                     text = if (match.status == MatchStatus.UPCOMING) "vs" else "${match.homeScore} - ${match.awayScore}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = SportsArenaNavy,
-                    modifier = Modifier.padding(horizontal = 10.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
-                Text(match.awayTeam, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                    Text(match.awayTeam, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    if (!match.awayLogoUrl.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        SmartEditorialImage(
+                            imageUrl = match.awayLogoUrl,
+                            fallbackResId = null,
+                            contentDescription = match.awayTeam,
+                            isLogo = true,
+                            modifier = Modifier.size(32.dp).clip(CircleShape)
+                        )
+                    }
+                }
             }
             if (match.status == MatchStatus.FINISHED) {
                 Text(

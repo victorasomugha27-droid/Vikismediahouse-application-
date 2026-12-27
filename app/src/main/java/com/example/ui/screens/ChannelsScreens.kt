@@ -87,6 +87,7 @@ import com.example.data.MediaCatalog
 import com.example.data.MediaChannelItem
 import com.example.data.MediaType
 import com.example.data.SongUpdateItem
+import com.example.data.SportyTvVideoItem
 import com.example.data.VideoSource
 import com.example.media.AudioPlayerState
 import com.example.media.SpotifySessionState
@@ -98,7 +99,6 @@ import com.example.ui.components.SmartEditorialImage
 import com.example.ui.components.SpotifyEmbedPlayer
 import com.example.ui.components.YouTubeEmbedPlayer
 import com.example.ui.components.formatDurationMs
-import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.Ivory
@@ -109,11 +109,15 @@ import com.example.ui.theme.WarmGold
 fun VikisTvScreen(
     bookmarks: List<MediaBookmark>,
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
+    sportyTvVideos: List<SportyTvVideoItem> = emptyList(),
+    isRefreshingSportyTv: Boolean = false,
+    onRefreshSportyTv: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val channels = BrandCatalog.tvChannels
     var selectedChannelId by remember { mutableStateOf(channels.first().id) }
+    var selectedSportyVideo by remember { mutableStateOf<SportyTvVideoItem?>(null) }
     val selectedChannel = channels.firstOrNull { it.id == selectedChannelId } ?: channels.first()
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
     val categories = remember { listOf("All") + channels.map { it.category }.distinct() }
@@ -131,11 +135,16 @@ fun VikisTvScreen(
             EditorialSectionHeader(
                 eyebrow = "Broadcast & Live YouTube",
                 title = "Viki’s TV",
-                subtitle = "Watch live news channels embedded right here or browse today’s lineup."
+                subtitle = "Watch live SportyTV football streams & news channels embedded right here."
             )
         }
         item {
-            val ytId = selectedChannel.youtubeVideoId
+            val activeSporty = selectedSportyVideo
+            val ytId = activeSporty?.videoId ?: selectedChannel.youtubeVideoId
+            val playerTitle = activeSporty?.title ?: selectedChannel.title
+            val playerSubtitle = activeSporty?.let { "SportyTV Official • ${it.publishedLabel}" } ?: selectedChannel.subtitle
+            val isLiveStream = activeSporty?.isLiveOrMatch ?: true
+
             if (!ytId.isNullOrBlank()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -146,12 +155,12 @@ fun VikisTvScreen(
                     Column(modifier = Modifier.padding(12.dp)) {
                         YouTubeEmbedPlayer(
                             videoId = ytId,
-                            title = selectedChannel.title,
-                            externalUrl = selectedChannel.youtubeChannelUrl,
-                            isLive = true
+                            title = playerTitle,
+                            externalUrl = null,
+                            isLive = isLiveStream
                         )
                         Text(
-                            text = selectedChannel.subtitle,
+                            text = playerSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -165,12 +174,113 @@ fun VikisTvScreen(
                 )
             }
         }
+        // SportyTV Live Football Matches & Highlights (embedded from official YouTube channel)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "SPORTYTV LIVE FOOTBALL • YOUTUBE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Matches & Highlights",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Tap any SportyTV match or show to watch embedded inside Viki’s TV.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onRefreshSportyTv,
+                    modifier = Modifier.testTag("refresh_sportytv_youtube")
+                ) {
+                    if (isRefreshingSportyTv) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = ForestGreen)
+                    } else {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh SportyTV streams", tint = ForestGreen)
+                    }
+                }
+            }
+        }
+        if (sportyTvVideos.isNotEmpty()) {
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(sportyTvVideos, key = { "stv_yt_${it.videoId}" }) { vid ->
+                        val isSel = selectedSportyVideo?.videoId == vid.videoId
+                        Card(
+                            modifier = Modifier
+                                .width(224.dp)
+                                .clickable { selectedSportyVideo = vid }
+                                .testTag("sportytv_video_${vid.videoId}"),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+                            ),
+                            border = BorderStroke(
+                                width = if (isSel) 1.5.dp else 1.dp,
+                                color = if (isSel) WarmGold else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column {
+                                SmartEditorialImage(
+                                    imageUrl = vid.thumbnailUrl,
+                                    fallbackResId = R.drawable.img_sports_arena,
+                                    contentDescription = vid.title,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(126.dp)
+                                )
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = if (vid.isLiveOrMatch) Color(0xFFD32F2F) else ForestGreen
+                                    ) {
+                                        Text(
+                                            text = if (vid.isLiveOrMatch) "SPORTYTV MATCH" else "SPORTYTV",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = vid.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = vid.publishedLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // Quick in-app live news channel switcher (no external browser redirects)
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(MediaCatalog.youtubeLiveNewsChannels, key = { "quick_${it.id}" }) { liveChan ->
                     OutlinedButton(
-                        onClick = { selectedChannelId = liveChan.id },
+                        onClick = {
+                            selectedSportyVideo = null
+                            selectedChannelId = liveChan.id
+                        },
                         modifier = Modifier.testTag("quick_live_${liveChan.id}")
                     ) {
                         Text(liveChan.title.removeSuffix(" Live"))
@@ -199,7 +309,10 @@ fun VikisTvScreen(
                 item = channel,
                 isSelected = channel.id == selectedChannel.id,
                 isBookmarked = isSaved,
-                onSelect = { selectedChannelId = channel.id },
+                onSelect = {
+                    selectedSportyVideo = null
+                    selectedChannelId = channel.id
+                },
                 onToggleBookmark = { onToggleBookmark(channel, isSaved) }
             )
         }

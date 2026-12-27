@@ -161,9 +161,9 @@ fun RichFootballStandingsTableCard(
                                     fallbackResId = null,
                                     contentDescription = row.teamName,
                                     isLogo = true,
-                                    modifier = Modifier.size(22.dp).clip(CircleShape)
+                                    modifier = Modifier.size(28.dp).clip(CircleShape)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                             }
                             Text(
                                 text = row.teamName,

@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ClubProfileState
 import com.example.data.CompetitionInfo
 import com.example.data.DiscoverRepository
+import com.example.data.EditorialDeskRepository
+import com.example.data.EditorialRewriteItem
 import com.example.data.EnquiryCategory
 import com.example.data.ExtractionUiState
 import com.example.data.FollowTargetType
@@ -30,6 +32,8 @@ import com.example.data.SportKind
 import com.example.data.SportyMatchItem
 import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
+import com.example.data.SportyTvVideoItem
+import com.example.data.SportyTvYouTubeRepository
 import com.example.data.TransferNewsState
 import com.example.data.UiState
 import com.example.data.UserFollow
@@ -63,6 +67,8 @@ class VikisViewModel(
     private val discoverRepository: DiscoverRepository,
     private val mediaExtractorRepository: MediaExtractorRepository,
     private val downloadManagerService: DownloadManagerService,
+    private val editorialDeskRepository: EditorialDeskRepository,
+    private val sportyTvYouTubeRepository: SportyTvYouTubeRepository,
     val currentUserId: String,
     initialDisplayName: String,
     initialEmail: String?,
@@ -172,6 +178,15 @@ class VikisViewModel(
     val extractionState: StateFlow<ExtractionUiState> = _extractionState.asStateFlow()
 
     val downloads: StateFlow<List<DownloadItem>> = downloadManagerService.downloads
+    val autoExportToPhone: StateFlow<Boolean> = downloadManagerService.autoExportToPhone
+
+    val editorialRewrites: StateFlow<List<EditorialRewriteItem>> = editorialDeskRepository.rewrites
+
+    private val _sportyTvVideos = MutableStateFlow<List<SportyTvVideoItem>>(emptyList())
+    val sportyTvVideos: StateFlow<List<SportyTvVideoItem>> = _sportyTvVideos.asStateFlow()
+
+    private val _isRefreshingSportyTv = MutableStateFlow(false)
+    val isRefreshingSportyTv: StateFlow<Boolean> = _isRefreshingSportyTv.asStateFlow()
 
     val isExtractorBackendConfigured: Boolean
         get() = mediaExtractorRepository.isBackendConfigured
@@ -265,6 +280,9 @@ class VikisViewModel(
         refreshNbaHub()
         // Pre-populate Discover & Watch hub with open public media & trailers
         searchDiscover("")
+        // Load persisted Viki's Media House editorial rewrites & SportyTV YouTube streams
+        viewModelScope.launch { editorialDeskRepository.load() }
+        refreshSportyTvVideos()
     }
 
     fun searchDiscover(query: String) {
@@ -331,6 +349,39 @@ class VikisViewModel(
     fun resumeDownload(id: String) = downloadManagerService.resumeDownload(id)
     fun retryDownload(id: String) = downloadManagerService.retryDownload(id)
     fun deleteDownload(id: String) = downloadManagerService.deleteDownload(id)
+
+    fun setAutoExportToPhone(enabled: Boolean) {
+        downloadManagerService.setAutoExportToPhone(enabled)
+        _statusMessage.value = if (enabled) {
+            "Completed downloads will auto-save to your phone storage."
+        } else {
+            "Auto-save to phone turned off. You can still tap Save to Phone anytime."
+        }
+    }
+
+    fun publishEditorialRewrite(item: EditorialRewriteItem) {
+        viewModelScope.launch {
+            editorialDeskRepository.publishRewrite(item)
+                .onSuccess {
+                    _statusMessage.value = "Published to Viki’s Desk with full author & source attribution."
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "Could not publish editorial rewrite."
+                }
+        }
+    }
+
+    fun refreshSportyTvVideos() {
+        viewModelScope.launch {
+            _isRefreshingSportyTv.value = true
+            val list = runCatching { sportyTvYouTubeRepository.fetchLatestVideos() }
+                .getOrDefault(emptyList())
+            if (list.isNotEmpty()) {
+                _sportyTvVideos.value = list
+            }
+            _isRefreshingSportyTv.value = false
+        }
+    }
 
     fun exportDownloadToGallery(id: String) {
         viewModelScope.launch {

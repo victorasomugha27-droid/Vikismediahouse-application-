@@ -452,16 +452,25 @@ class FootballMatchCenterRepository(
                 }
             }
             val seasonName = root.optJSONObject("season")?.optString("displayName").orEmpty()
+            // Enrich soccer leaders missing ESPN headshots with real TheSportsDB portraits
+            val enrichedScorers = scorers.mapIndexed { idx, entry ->
+                if (!entry.headshotUrl.isNullOrBlank() || idx >= 12) entry
+                else entry.copy(headshotUrl = TheSportsDbClient.fetchPlayerPortrait(client, entry.name))
+            }
+            val enrichedAssists = assists.mapIndexed { idx, entry ->
+                if (!entry.headshotUrl.isNullOrBlank() || idx >= 12) entry
+                else entry.copy(headshotUrl = TheSportsDbClient.fetchPlayerPortrait(client, entry.name))
+            }
             return LeagueLeadersState(
                 leagueCode = comp.code,
                 leagueName = comp.name,
                 sport = comp.sport,
-                scorers = scorers,
-                assists = assists,
+                scorers = enrichedScorers,
+                assists = enrichedAssists,
                 note = if (scorers.isEmpty() && assists.isEmpty()) {
                     "No official scorer or assist totals published for ${comp.name} right now."
                 } else {
-                    "Live stats via ESPN • ${seasonName.ifBlank { comp.shortName }}."
+                    "Live stats via ESPN • Player portraits via ESPN & TheSportsDB (${seasonName.ifBlank { comp.shortName }})."
                 }
             )
         }
@@ -606,6 +615,24 @@ class FootballMatchCenterRepository(
                 }
             }
 
+            val needsPortraits = comp.sport == SportKind.FOOTBALL && squadList.any { it.headshotUrl.isNullOrBlank() }
+            val finalSquad = if (needsPortraits) {
+                val portraitMap = TheSportsDbClient.fetchTeamPortraits(client, name)
+                if (portraitMap.isNotEmpty()) {
+                    squadList.map { pl ->
+                        if (!pl.headshotUrl.isNullOrBlank()) pl
+                        else {
+                            val exact = portraitMap[pl.name.lowercase(Locale.US)]
+                            val lastMatch = if (exact == null) {
+                                val lastName = pl.name.substringAfterLast(' ').lowercase(Locale.US)
+                                if (lastName.length >= 4) portraitMap.entries.firstOrNull { it.key.endsWith(lastName) }?.value else null
+                            } else null
+                            pl.copy(headshotUrl = exact ?: lastMatch)
+                        }
+                    }
+                } else squadList
+            } else squadList
+
             ClubProfileState(
                 leagueCode = comp.code,
                 teamId = compositeTeamId,
@@ -616,7 +643,7 @@ class FootballMatchCenterRepository(
                 recordSummary = recSummary,
                 venue = venue,
                 records = recordsList,
-                squad = squadList,
+                squad = finalSquad,
                 nextFixtureLabel = nextLabel
             )
         } catch (_: Exception) {

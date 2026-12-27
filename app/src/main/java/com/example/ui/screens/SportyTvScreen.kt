@@ -774,7 +774,7 @@ private fun TopGameBannerCard(
     val accent = if (match.sport == SportKind.BASKETBALL) SportsCourtOrange else SportsPitchGreen
     Card(
         modifier = Modifier
-            .width(268.dp)
+            .width(292.dp)
             .clickable(onClick = onClick)
             .testTag("top_game_${match.id}"),
         shape = RoundedCornerShape(16.dp),
@@ -885,18 +885,18 @@ private fun TeamBadgeCompact(
                 contentDescription = fullName,
                 isLogo = true,
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(SportsArenaSlate),
                 contentAlignment = Alignment.Center
             ) {
-                Text(abbr.take(3), style = MaterialTheme.typography.labelSmall, color = IvoryBright, fontWeight = FontWeight.Bold)
+                Text(abbr.take(3), style = MaterialTheme.typography.labelMedium, color = IvoryBright, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -1114,18 +1114,18 @@ private fun MatchTeamColumn(
                 contentDescription = name,
                 isLogo = true,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(58.dp)
                     .clip(CircleShape)
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(58.dp)
                     .clip(CircleShape)
                     .background(SportsSoftSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Text(abbr.take(3), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SportsArenaNavy)
+                Text(abbr.take(3), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = SportsArenaNavy)
             }
         }
         Spacer(modifier = Modifier.height(6.dp))

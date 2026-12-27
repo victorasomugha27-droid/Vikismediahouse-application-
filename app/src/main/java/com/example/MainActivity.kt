@@ -91,6 +91,7 @@ import com.example.data.AppThemeMode
 import com.example.data.AudioSource
 import com.example.data.BrandCatalog
 import com.example.data.DiscoverRepository
+import com.example.data.EditorialDeskRepository
 import com.example.data.FootballMatchCenterRepository
 import com.example.data.LiveNewsRepository
 import com.example.data.MediaExtractorRepository
@@ -100,6 +101,7 @@ import com.example.data.NewsroomClient
 import com.example.data.PartnerMarketplaceRepository
 import com.example.data.ReleasesRepository
 import com.example.data.SportyTvRepository
+import com.example.data.SportyTvYouTubeRepository
 import com.example.data.ThemePreferences
 import com.example.data.UiState
 import com.example.data.VikisRepository
@@ -300,6 +302,8 @@ private fun AuthenticatedVikisShell(
                     discoverRepository = DiscoverRepository(),
                     mediaExtractorRepository = MediaExtractorRepository(),
                     downloadManagerService = DownloadManagerService(app),
+                    editorialDeskRepository = EditorialDeskRepository(app),
+                    sportyTvYouTubeRepository = SportyTvYouTubeRepository(),
                     currentUserId = user.uid,
                     initialDisplayName = user.displayName ?: "Viki Member",
                     initialEmail = user.email,
@@ -330,6 +334,10 @@ private fun AuthenticatedVikisShell(
     val discoverState by viewModel.discoverState.collectAsStateWithLifecycle()
     val extractionState by viewModel.extractionState.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    val autoExportToPhone by viewModel.autoExportToPhone.collectAsStateWithLifecycle()
+    val editorialRewrites by viewModel.editorialRewrites.collectAsStateWithLifecycle()
+    val sportyTvVideos by viewModel.sportyTvVideos.collectAsStateWithLifecycle()
+    val isRefreshingSportyTv by viewModel.isRefreshingSportyTv.collectAsStateWithLifecycle()
     val newsroomState by viewModel.newsroomState.collectAsStateWithLifecycle()
     val sportyScheduleState by viewModel.sportyScheduleState.collectAsStateWithLifecycle()
     val partnerMarketplaceState by viewModel.partnerMarketplaceState.collectAsStateWithLifecycle()
@@ -679,7 +687,9 @@ private fun AuthenticatedVikisShell(
                                     onResumeDownload = { viewModel.resumeDownload(it) },
                                     onRetryDownload = { viewModel.retryDownload(it) },
                                     onDeleteDownload = { viewModel.deleteDownload(it) },
-                                    onExportToGallery = { viewModel.exportDownloadToGallery(it) }
+                                    onExportToGallery = { viewModel.exportDownloadToGallery(it) },
+                                    autoExportToPhone = autoExportToPhone,
+                                    onToggleAutoExportToPhone = { viewModel.setAutoExportToPhone(it) }
                                 )
                             }
                             composable(AppRoutes.DOWNLOADS_LIBRARY) {
@@ -696,7 +706,9 @@ private fun AuthenticatedVikisShell(
                                     onResumeDownload = { viewModel.resumeDownload(it) },
                                     onRetryDownload = { viewModel.retryDownload(it) },
                                     onDeleteDownload = { viewModel.deleteDownload(it) },
-                                    onExportToGallery = { viewModel.exportDownloadToGallery(it) }
+                                    onExportToGallery = { viewModel.exportDownloadToGallery(it) },
+                                    autoExportToPhone = autoExportToPhone,
+                                    onToggleAutoExportToPhone = { viewModel.setAutoExportToPhone(it) }
                                 )
                             }
                             composable(AppRoutes.SPORTY_TV) {
@@ -739,7 +751,10 @@ private fun AuthenticatedVikisShell(
                                     bookmarks = bookmarks,
                                     onToggleBookmark = { item, saved ->
                                         viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
-                                    }
+                                    },
+                                    sportyTvVideos = sportyTvVideos,
+                                    isRefreshingSportyTv = isRefreshingSportyTv,
+                                    onRefreshSportyTv = { viewModel.refreshSportyTvVideos() }
                                 )
                             }
                             composable(AppRoutes.AUDIO_MUSIC) {
@@ -841,6 +856,8 @@ private fun AuthenticatedVikisShell(
                                 NewsroomScreen(
                                     newsroomState = newsroomState,
                                     bookmarks = bookmarks,
+                                    editorialRewrites = editorialRewrites,
+                                    onPublishRewrite = { viewModel.publishEditorialRewrite(it) },
                                     onRefresh = { viewModel.refreshNewsroom() },
                                     onToggleArticleBookmark = { article, saved ->
                                         viewModel.toggleBookmark(

@@ -196,13 +196,13 @@ fun HomeScreen(
             }
         }
 
-        // Content Snapshot Counts (Zero demo-slot numbers)
+        // Content Snapshot Categories (No numeric news counts shown)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SnapshotCountPill("$liveNewsCount", "News", onNavigateNews, Modifier.weight(1f))
+                SnapshotCountPill("Live", "News", onNavigateNews, Modifier.weight(1f))
                 SnapshotCountPill("${SportyTvRepository.COMPETITIONS.size}", "Leagues", onNavigateSporty, Modifier.weight(1f))
                 SnapshotCountPill("${BrandCatalog.marketplaceOfferings.size}", "Services", onNavigateServices, Modifier.weight(1f))
                 SnapshotCountPill("${com.example.data.JobsAndRadioAdsCatalog.jobOffers.size}", "Jobs", onNavigateJobs, Modifier.weight(1f))
@@ -547,11 +547,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (liveNewsCount > 0) {
-                                "$liveNewsCount live verified-photo stories across Abia State, Nigeria, sports, business, technology, entertainment & world news."
-                            } else {
-                                "Real-photo news stories across Abia State, Nigeria, sports, business, technology, entertainment & world desks."
-                            },
+                            text = "Verified news sections across Abia State, Nigeria, sports, business, technology, entertainment & world desks.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

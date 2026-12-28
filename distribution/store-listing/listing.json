@@ -1,0 +1,15 @@
+{
+  "name": "Viki's Media",
+  "developer": "Viki's Media House",
+  "packageName": "com.aistudio.vikismedia.vmhaxq",
+  "website": "https://vikis-media-house-2cf.pages.dev",
+  "supportUrl": "https://wa.me/2349017134610",
+  "privacyPolicyUrl": null,
+  "privacyPolicyStatus": "Required: publish and provide a reviewed privacy policy URL before submitting to a store.",
+  "category": "News & Magazines",
+  "contentLanguage": "en",
+  "shortDescription": "News, music, sports, video, radio and community from Viki's Media House.",
+  "fullDescriptionFile": "full-description.md",
+  "iconFile": "icon-512.png",
+  "screenshots": "Add current phone screenshots in each store's required dimensions before submission."
+}

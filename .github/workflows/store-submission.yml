@@ -1,0 +1,93 @@
+name: Prepare Android store submission
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Require the default branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow from main so release signing secrets are only used with trusted source."
+          exit 1
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Configure release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Configure ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_STORE_PASSWORD, and ANDROID_UPLOAD_KEY_PASSWORD repository secrets."
+            exit 1
+          fi
+
+          key_path="$RUNNER_TEMP/upload-key.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key_path"
+          test -s "$key_path"
+          {
+            echo "KEYSTORE_PATH=$key_path"
+            echo "STORE_PASSWORD=$STORE_PASSWORD"
+            echo "KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Assemble store submission bundle
+        run: |
+          set -euo pipefail
+          version_name="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          version_code="$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
+          test -n "$version_name"
+          test -n "$version_code"
+
+          apk_path="app/build/outputs/apk/release/app-release.apk"
+          test -s "$apk_path"
+          apksigner_path="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner_path"
+          "$apksigner_path" verify "$apk_path"
+
+          bundle_dir="$RUNNER_TEMP/store-submission"
+          mkdir -p "$bundle_dir"
+          cp "$apk_path" "$bundle_dir/Vikis-Media-$version_name.apk"
+          cp distribution/store-listing/listing.json "$bundle_dir/"
+          cp distribution/store-listing/short-description.txt "$bundle_dir/"
+          cp distribution/store-listing/full-description.md "$bundle_dir/"
+          cp distribution/store-listing/SUBMITTING.md "$bundle_dir/"
+          cp app/src/main/res/drawable/ic_vikis_logo.png "$bundle_dir/icon-512.png"
+          printf 'Version name: %s\nVersion code: %s\nPackage: com.aistudio.vikismedia.vmhaxq\n' \
+            "$version_name" "$version_code" > "$bundle_dir/build-info.txt"
+
+          mkdir -p store-submission
+          cd "$RUNNER_TEMP"
+          zip -qr "$GITHUB_WORKSPACE/store-submission/Vikis-Media-store-submission-$version_name.zip" store-submission
+
+      - name: Upload store submission bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: vikis-media-store-submission-${{ github.run_number }}
+          path: store-submission/*.zip
+          if-no-files-found: error
+          retention-days: 30

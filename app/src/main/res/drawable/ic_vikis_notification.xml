@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Monochrome crowned V notification icon for crisp status bar rendering -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,6.5L8.6,3.2L10.6,5.2L12,2.5L13.4,5.2L15.4,3.2L17,6.5L16.3,8H7.7L7,6.5z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.5,9.5H8.2L12,17.3L15.8,9.5H19.5L13.4,21.5H10.6L4.5,9.5z" />
+</vector>

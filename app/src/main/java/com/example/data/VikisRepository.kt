@@ -204,22 +204,23 @@ class VikisRepository(
         prefTvAlerts: Boolean,
         prefNewsAlerts: Boolean,
         prefRadioAlerts: Boolean,
-        prefMembershipAlerts: Boolean
+        prefMembershipAlerts: Boolean,
+        prefSportsAlerts: Boolean? = null
     ): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
             path = docRef.path
-            docRef.update(
-                mapOf(
-                    "prefTvAlerts" to prefTvAlerts,
-                    "prefNewsAlerts" to prefNewsAlerts,
-                    "prefRadioAlerts" to prefRadioAlerts,
-                    "prefMembershipAlerts" to prefMembershipAlerts,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updates = buildMap<String, Any> {
+                put("prefTvAlerts", prefTvAlerts)
+                put("prefNewsAlerts", prefNewsAlerts)
+                put("prefRadioAlerts", prefRadioAlerts)
+                put("prefMembershipAlerts", prefMembershipAlerts)
+                if (prefSportsAlerts != null) put("prefSportsAlerts", prefSportsAlerts)
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            docRef.update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -742,4 +743,127 @@ class VikisRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun saveFcmDeviceToken(
+        deviceId: String,
+        token: String,
+        appVersion: String? = null,
+        topics: List<String>? = null
+    ): Result<Unit> {
+        val cleanToken = token.trim()
+        if (cleanToken.length < 10) {
+            return Result.failure(IllegalArgumentException("Invalid FCM device token."))
+        }
+        val safeDeviceId = sanitizeDocId(deviceId)
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/devices/$safeDeviceId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+                .collection("devices").document(safeDeviceId)
+            path = docRef.path
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                val updates = buildMap<String, Any> {
+                    put("token", cleanToken.take(512))
+                    if (!appVersion.isNullOrBlank()) put("appVersion", appVersion.trim().take(32))
+                    if (topics != null) put("topics", topics.take(10))
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+                docRef.update(updates).await()
+            } else {
+                val payload = buildMap<String, Any> {
+                    put("userId", uid)
+                    put("token", cleanToken.take(512))
+                    put("platform", "android")
+                    if (!appVersion.isNullOrBlank()) put("appVersion", appVersion.trim().take(32))
+                    if (topics != null) put("topics", topics.take(10))
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun recordIncomingNotification(
+        notificationId: String,
+        title: String,
+        body: String,
+        category: NotificationCategory
+    ): Result<Unit> {
+        val safeId = sanitizeDocId(notificationId)
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/notifications/$safeId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+                .collection("notifications").document(safeId)
+            path = docRef.path
+            val payload = mapOf(
+                "userId" to uid,
+                "title" to title.trim().ifEmpty { "Viki’s Media Alert" }.take(120),
+                "body" to body.trim().ifEmpty { "Open the app to read the latest update." }.take(500),
+                "category" to category.name,
+                "read" to false,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Deletes all Firestore records owned by the signed-in user across every subcollection
+     * as well as the root user profile document for Play Store account deletion compliance.
+     */
+    suspend fun deleteUserAccountAndData(): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val userRef = db.collection("users").document(uid)
+            val subcollections = listOf(
+                "bookmarks",
+                "follows",
+                "enquiries",
+                "notifications",
+                "ai_records",
+                "devices",
+                "news_tips",
+                "article_reactions",
+                "orders"
+            )
+            for (sub in subcollections) {
+                path = "${userRef.path}/$sub"
+                val snap = userRef.collection(sub).get().await()
+                if (!snap.isEmpty) {
+                    val chunks = snap.documents.chunked(400)
+                    for (chunk in chunks) {
+                        val batch = db.batch()
+                        chunk.forEach { batch.delete(it.reference) }
+                        batch.commit().await()
+                    }
+                }
+            }
+            path = userRef.path
+            userRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
 }
+

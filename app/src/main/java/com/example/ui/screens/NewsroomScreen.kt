@@ -25,11 +25,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Card
@@ -52,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,23 +71,35 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.ai.NewsSummaryLanguage
+import com.example.data.ArticleComment
 import com.example.data.ArticleKind
+import com.example.data.ArticleReaction
+import com.example.utils.BrandShareCardGenerator
+import kotlinx.coroutines.launch
 import com.example.data.EditorialArticlesCatalog
 import com.example.data.EditorialRewriteItem
 import com.example.data.LiveNewsRepository
 import com.example.data.MediaBookmark
 import com.example.data.NewsroomArticle
 import com.example.data.NewsroomFeedState
+import com.example.ui.components.ArticleReaderControlsBar
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.SkeletonMediaCard
 import com.example.ui.components.SmartEditorialImage
+import com.example.ui.components.rememberArticleTts
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.SportsBadgeBlue
 import com.example.ui.theme.SportsEditorialGold
 import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusLiveGreen
 import com.example.ui.theme.WarmGold
 
 private const val NEWS_PAGE_SIZE = 25
@@ -108,9 +125,25 @@ fun NewsroomScreen(
     onPublishRewrite: (EditorialRewriteItem) -> Unit = {},
     onRefresh: () -> Unit,
     onToggleArticleBookmark: (NewsroomArticle, Boolean) -> Unit,
+    offlineArticleIds: Set<String> = emptySet(),
+    onOpenOfflineLibrary: () -> Unit = {},
+    languageSummaries: Map<String, String> = emptyMap(),
+    summaryLoadingKey: String? = null,
+    summaryError: String? = null,
+    onRequestLanguageSummary: (NewsroomArticle, NewsSummaryLanguage) -> Unit = { _, _ -> },
+    myArticleReactions: Map<String, ArticleReaction> = emptyMap(),
+    onToggleReaction: (String, ArticleReaction) -> Unit = { _, _ -> },
+    onOpenCommunity: () -> Unit = {},
+    articleComments: List<ArticleComment> = emptyList(),
+    currentUserId: String? = null,
+    onLoadArticleComments: (String) -> Unit = {},
+    onClearArticleComments: () -> Unit = {},
+    onPostArticleComment: (articleId: String, body: String) -> Unit = { _, _ -> },
+    onDeleteArticleComment: (articleId: String, commentId: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedRegion by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Trending") }
     var searchQuery by remember { mutableStateOf("") }
@@ -118,6 +151,8 @@ fun NewsroomScreen(
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
     var readingArticle by remember { mutableStateOf<NewsroomArticle?>(null) }
     var rewritingArticle by remember { mutableStateOf<NewsroomArticle?>(null) }
+    var readerTextScale by remember { mutableFloatStateOf(1.0f) }
+    val articleTts = rememberArticleTts()
     val listState = rememberLazyListState()
 
     val shareArticle: (NewsroomArticle) -> Unit = { article ->
@@ -134,7 +169,7 @@ fun NewsroomScreen(
             putExtra(Intent.EXTRA_SUBJECT, article.title)
             putExtra(Intent.EXTRA_TEXT, shareText)
         }
-        context.startActivity(Intent.createChooser(intent, "Share story"))
+        runCatching { context.startActivity(Intent.createChooser(intent, "Share story")) }
     }
 
     val rawArticles = when (newsroomState) {
@@ -246,15 +281,43 @@ fun NewsroomScreen(
                             },
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(
-                            onClick = onRefresh,
-                            modifier = Modifier.testTag("refresh_newsroom_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Refresh newsroom",
-                                tint = ForestGreen
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = ForestGreen.copy(alpha = 0.1f),
+                                modifier = Modifier
+                                    .clickable(onClick = onOpenOfflineLibrary)
+                                    .testTag("newsroom_open_offline_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudDone,
+                                        contentDescription = "Offline saved",
+                                        tint = ForestGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (offlineArticleIds.isNotEmpty()) "Offline (${offlineArticleIds.size})" else "Offline",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ForestGreen,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onRefresh,
+                                modifier = Modifier.testTag("refresh_newsroom_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = "Refresh newsroom",
+                                    tint = ForestGreen
+                                )
+                            }
                         }
                     }
                 }
@@ -375,6 +438,7 @@ fun NewsroomScreen(
                             EditorialStoryCard(
                                 article = lead,
                                 isSaved = bookmarkedIds.contains(lead.id),
+                                isOfflineReady = offlineArticleIds.contains(lead.id),
                                 isLead = true,
                                 onOpen = { readingArticle = lead },
                                 onToggleSave = { onToggleArticleBookmark(lead, bookmarkedIds.contains(lead.id)) },
@@ -395,6 +459,7 @@ fun NewsroomScreen(
                                     EditorialStoryCard(
                                         article = article,
                                         isSaved = bookmarkedIds.contains(article.id),
+                                        isOfflineReady = offlineArticleIds.contains(article.id),
                                         isLead = false,
                                         onOpen = { readingArticle = article },
                                         onToggleSave = { onToggleArticleBookmark(article, bookmarkedIds.contains(article.id)) },
@@ -411,6 +476,7 @@ fun NewsroomScreen(
                             EditorialStoryCard(
                                 article = article,
                                 isSaved = bookmarkedIds.contains(article.id),
+                                isOfflineReady = offlineArticleIds.contains(article.id),
                                 isLead = false,
                                 onOpen = { readingArticle = article },
                                 onToggleSave = { onToggleArticleBookmark(article, bookmarkedIds.contains(article.id)) },
@@ -454,7 +520,10 @@ fun NewsroomScreen(
             sourceText.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
         }
         ModalBottomSheet(
-            onDismissRequest = { readingArticle = null },
+            onDismissRequest = {
+                articleTts.stop()
+                readingArticle = null
+            },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             Column(
@@ -528,17 +597,178 @@ fun NewsroomScreen(
                         )
                     }
                 }
+                var selectedSummaryLang by remember(article.id) { mutableStateOf<NewsSummaryLanguage?>(null) }
+                val activeSummaryKey = selectedSummaryLang?.let { "${article.id}_${it.name}" }
+                val activeSummaryText = activeSummaryKey?.let { languageSummaries[it] }
+                val isSummaryLoading = activeSummaryKey != null && summaryLoadingKey == activeSummaryKey
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Translate,
+                                contentDescription = null,
+                                tint = ForestGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Quick Summary (English • Igbo • Pidgin)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(NewsSummaryLanguage.entries, key = { it.name }) { lang ->
+                                val selected = selectedSummaryLang == lang
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        articleTts.stop()
+                                        if (selected) {
+                                            selectedSummaryLang = null
+                                        } else {
+                                            selectedSummaryLang = lang
+                                            onRequestLanguageSummary(article, lang)
+                                        }
+                                    },
+                                    label = { Text(lang.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ForestGreen,
+                                        selectedLabelColor = WarmGold
+                                    ),
+                                    modifier = Modifier.testTag("summary_lang_${lang.name.lowercase()}")
+                                )
+                            }
+                        }
+                        if (selectedSummaryLang != null) {
+                            when {
+                                isSummaryLoading -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = ForestGreen
+                                        )
+                                        Text(
+                                            text = "Generating ${selectedSummaryLang?.label} summary…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                !activeSummaryText.isNullOrBlank() -> {
+                                    Text(
+                                        text = activeSummaryText,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * readerTextScale,
+                                            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * readerTextScale
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                !summaryError.isNullOrBlank() -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = summaryError,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                selectedSummaryLang?.let { onRequestLanguageSummary(article, it) }
+                                            }
+                                        ) {
+                                            Text("Retry")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val speechPayload = if (!activeSummaryText.isNullOrBlank()) {
+                    "${article.title}. $activeSummaryText"
+                } else {
+                    "${article.title}. ${bodyParagraphs.joinToString(" ")}"
+                }
+
+                ArticleReaderControlsBar(
+                    articleId = article.id,
+                    fullSpeechText = speechPayload,
+                    ttsState = articleTts,
+                    textScale = readerTextScale,
+                    onTextScaleChange = { readerTextScale = it },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 bodyParagraphs.forEach { paragraph ->
                     val isCredit = paragraph.startsWith("Credit:", ignoreCase = true)
+                    val baseStyle = if (isCredit) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge
                     Text(
                         text = paragraph,
-                        style = if (isCredit) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
+                        style = baseStyle.copy(
+                            fontSize = baseStyle.fontSize * readerTextScale,
+                            lineHeight = baseStyle.lineHeight * readerTextScale
+                        ),
                         fontStyle = if (isCredit) FontStyle.Italic else FontStyle.Normal,
                         color = if (isCredit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
+                val safeReactionKey = article.id.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(100)
+                val myReaction = myArticleReactions[safeReactionKey]
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "React to this story",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = {
+                            readingArticle = null
+                            onOpenCommunity()
+                        }) {
+                            Text("Polls & Tips", color = ForestGreen)
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ArticleReaction.entries, key = { it.name }) { reaction ->
+                            val selected = myReaction == reaction
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onToggleReaction(article.id, reaction) },
+                                label = { Text(reaction.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = ForestGreen,
+                                    selectedLabelColor = WarmGold
+                                ),
+                                modifier = Modifier.testTag("reaction_${reaction.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -548,12 +778,13 @@ fun NewsroomScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            imageVector = if (isSaved) Icons.Filled.CloudDone else Icons.Outlined.BookmarkBorder,
                             contentDescription = null,
+                            tint = if (isSaved) StatusLiveGreen else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isSaved) "Saved" else "Save", maxLines = 1)
+                        Text(if (isSaved) "Saved Offline" else "Save Offline", maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { shareArticle(article) },
@@ -563,6 +794,22 @@ fun NewsroomScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Share", maxLines = 1)
                     }
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            BrandShareCardGenerator.shareArticleAsImage(context, article)
+                        }
+                    },
+                    border = BorderStroke(1.dp, ForestGreen),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("reader_share_card_button")
+                ) {
+                    Icon(Icons.Filled.Image, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Share Branded Card (WhatsApp / IG)", color = ForestGreen)
                 }
                 OutlinedButton(
                     onClick = {
@@ -579,6 +826,88 @@ fun NewsroomScreen(
                     Icon(Icons.Filled.EditNote, contentDescription = null, tint = SportsEditorialGold, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Rewrite for Viki’s Media House", color = SportsEditorialGold)
+                }
+                // Reader Comments Section (Firestore live feed)
+                LaunchedEffect(article.id) {
+                    onLoadArticleComments(article.id)
+                }
+                var commentDraft by remember(article.id) { mutableStateOf("") }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = "Reader Comments (${articleComments.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = commentDraft,
+                        onValueChange = { commentDraft = it },
+                        placeholder = { Text("Add a respectful comment…") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("article_comment_input")
+                    )
+                    IconButton(
+                        onClick = {
+                            if (commentDraft.trim().length >= 2) {
+                                onPostArticleComment(article.id, commentDraft.trim())
+                                commentDraft = ""
+                            }
+                        },
+                        modifier = Modifier.testTag("article_comment_send_button")
+                    ) {
+                        Icon(Icons.Filled.Send, contentDescription = "Post comment", tint = ForestGreen)
+                    }
+                }
+                if (articleComments.isEmpty()) {
+                    Text(
+                        text = "Be the first reader to comment on this story.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        articleComments.forEach { c ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = c.authorName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = c.body,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    if (currentUserId != null && c.userId == currentUserId) {
+                                        IconButton(
+                                            onClick = { onDeleteArticleComment(article.id, c.id) },
+                                            modifier = Modifier.testTag("comment_delete_${c.id}")
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "Delete comment", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 if (article.sourceName.isNotBlank()) {
                     Surface(
@@ -615,6 +944,7 @@ fun NewsroomScreen(
 private fun EditorialStoryCard(
     article: NewsroomArticle,
     isSaved: Boolean,
+    isOfflineReady: Boolean = false,
     isLead: Boolean,
     onOpen: () -> Unit,
     onToggleSave: () -> Unit,
@@ -684,6 +1014,21 @@ private fun EditorialStoryCard(
                     modifier = Modifier.padding(end = 8.dp)
                 ) {
                     ArticleKindBadge(article.kind)
+                    if (isOfflineReady) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = StatusLiveGreen.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "OFFLINE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StatusLiveGreen,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = listOfNotNull(
                             article.category,

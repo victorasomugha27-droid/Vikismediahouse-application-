@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -107,6 +108,9 @@ fun MarketplaceScreen(
     onToggleProductBookmark: (MarketplaceProduct, Boolean) -> Unit,
     onToggleJobBookmark: (JobOfferItem, Boolean) -> Unit,
     onSubmitEnquiry: (EnquiryCategory, String, String, String?, () -> Unit) -> Unit,
+    cartCount: Int = 0,
+    onAddToCart: (MarketplaceProduct, Int?) -> Unit = { _, _ -> },
+    onOpenCart: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
@@ -160,7 +164,10 @@ fun MarketplaceScreen(
                 bookmarks = bookmarks,
                 onRefresh = onRefreshPartnerGoods,
                 onToggleProductBookmark = onToggleProductBookmark,
-                onSwitchToServices = { selectedTab = 1 }
+                onSwitchToServices = { selectedTab = 1 },
+                cartCount = cartCount,
+                onAddToCart = onAddToCart,
+                onOpenCart = onOpenCart
             )
             1 -> MediaServicesTab(
                 enquiries = enquiries,
@@ -190,7 +197,10 @@ private fun PartnerGoodsCatalogTab(
     bookmarks: List<MediaBookmark>,
     onRefresh: () -> Unit,
     onToggleProductBookmark: (MarketplaceProduct, Boolean) -> Unit,
-    onSwitchToServices: () -> Unit
+    onSwitchToServices: () -> Unit,
+    cartCount: Int = 0,
+    onAddToCart: (MarketplaceProduct, Int?) -> Unit = { _, _ -> },
+    onOpenCart: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var selectedStore by remember { mutableStateOf<PartnerStore?>(null) }
@@ -284,15 +294,25 @@ private fun PartnerGoodsCatalogTab(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.testTag("refresh_marketplace_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh marketplace goods",
-                            tint = ForestGreen
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = onOpenCart,
+                            modifier = Modifier.testTag("marketplace_open_cart_button")
+                        ) {
+                            Icon(Icons.Filled.ShoppingCart, contentDescription = "Open cart", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (cartCount > 0) "Bag ($cartCount)" else "Bag")
+                        }
+                        IconButton(
+                            onClick = onRefresh,
+                            modifier = Modifier.testTag("refresh_marketplace_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Refresh marketplace goods",
+                                tint = ForestGreen
+                            )
+                        }
                     }
                 }
             }
@@ -582,10 +602,24 @@ private fun PartnerGoodsCatalogTab(
                 )
                 Button(
                     onClick = {
+                        onAddToCart(product, chosenSize)
+                        inspectedProduct = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("product_add_to_cart_button")
+                ) {
+                    Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Add to Bag")
+                }
+                OutlinedButton(
+                    onClick = {
                         val waUrl = PartnerMarketplaceRepository.buildStoreWhatsAppUrl(product, chosenSize)
                         openExternalUrl(context, waUrl)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)

@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -33,15 +35,32 @@ import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Work
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.HowToVote
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +79,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrandCatalog
+import com.example.data.DAILY_DIGEST_TOPICS
+import com.example.data.DEFAULT_FAVORITE_TOPICS
 import com.example.data.LiveNewsRepository
+import com.example.data.LocalPulseSnapshot
 import com.example.data.MediaBookmark
 import com.example.data.MembershipStatus
 import androidx.compose.foundation.shape.CircleShape
@@ -71,9 +93,11 @@ import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.ai.NewsSummaryLanguage
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.MembershipPromoCard
 import com.example.ui.components.SmartEditorialImage
+import com.example.ui.components.rememberArticleTts
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.Ivory
@@ -93,6 +117,7 @@ private data class QuickSectionTile(
     val onClick: () -> Unit
 )
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     profileState: UiState<UserProfile?>,
@@ -115,6 +140,17 @@ fun HomeScreen(
     onNavigateNotifications: () -> Unit,
     onNavigateAccount: () -> Unit,
     onNavigateAiDesk: () -> Unit = {},
+    onNavigateSearch: () -> Unit = {},
+    onNavigateOfflineLibrary: () -> Unit = {},
+    onNavigateCommunity: () -> Unit = {},
+    favoriteTopics: Set<String> = DEFAULT_FAVORITE_TOPICS,
+    onSaveFavoriteTopics: (Set<String>) -> Unit = {},
+    briefingTexts: Map<NewsSummaryLanguage, String> = emptyMap(),
+    briefingLoadingLang: NewsSummaryLanguage? = null,
+    briefingError: String? = null,
+    onGenerateMorningBriefing: (List<String>, Set<String>, NewsSummaryLanguage) -> Unit = { _, _, _ -> },
+    localPulse: LocalPulseSnapshot = LocalPulseSnapshot(),
+    onOpenLocalPulse: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val profile = (profileState as? UiState.Success)?.data
@@ -129,7 +165,6 @@ fun HomeScreen(
         }
         raw.filter { !it.isDemoSlot && LiveNewsRepository.isValidNewsPhotoUrl(it.imageUrl) }
     }
-    val liveNewsCount = livePhotoArticles.size
     val topScoreMatches = remember(sportyScheduleState) {
         val raw = when (sportyScheduleState) {
             is SportyScheduleState.Loaded -> sportyScheduleState.matches
@@ -140,26 +175,44 @@ fun HomeScreen(
         val rest = raw.filter { it.status != MatchStatus.LIVE && (it.isTopGame || it.leagueCode == "nba" || it.leagueCode == "eng.1" || it.leagueCode == "nga.1") }
         (live + rest).take(12)
     }
-    var showIosGuide by remember { mutableStateOf(false) }
+    var showTopicPicker by remember { mutableStateOf(false) }
+    var selectedBriefingLang by remember { mutableStateOf(NewsSummaryLanguage.ENGLISH) }
+    val briefingTts = rememberArticleTts()
 
+    val digestArticles = remember(newsroomState, favoriteTopics) {
+        val raw = when (newsroomState) {
+            is NewsroomFeedState.Loaded -> newsroomState.articles
+            is NewsroomFeedState.Error -> newsroomState.cachedArticles
+            NewsroomFeedState.Loading -> emptyList()
+        }.filter { !it.isDemoSlot }
+        val activeTopics = favoriteTopics.map { it.lowercase() }
+        val matched = raw.filter { art ->
+            val region = art.regionScope.ifBlank {
+                LiveNewsRepository.inferRegionScope(art.title, art.category, art.sourceName)
+            }.lowercase()
+            val cat = art.category.lowercase()
+            val titleLow = art.title.lowercase()
+            activeTopics.any { t ->
+                region.contains(t) || cat.contains(t) || titleLow.contains(t)
+            }
+        }
+        (matched.ifEmpty { raw }).take(3)
+    }
+
+    // Clean compact 2x3 essential desk grid (keeps Home tidy; full list stays in More Desks)
     val tiles = listOf(
-        QuickSectionTile("ai_desk", "AI Search & Docs", "Live Web • PDF/Office", Icons.Filled.AutoAwesome, onNavigateAiDesk),
-        QuickSectionTile("market", "Marketplace", "Shop Goods", Icons.Filled.Storefront, onNavigateMarketplace),
-        QuickSectionTile("services", "Service Place", "Media & PR", Icons.Filled.LiveTv, onNavigateServices),
-        QuickSectionTile("jobs", "Job Offers", "Media & Tech", Icons.Filled.Work, onNavigateJobs),
-        QuickSectionTile("radio_ads", "Radio Advert", "Don 103.7 • Ikoro 93.3", Icons.Filled.Campaign, onNavigateRadioAds),
-        QuickSectionTile("tv", "Viki’s TV", "Channels", Icons.Filled.LiveTv, onNavigateTv),
-        QuickSectionTile("sporty", "Sports Hub", "Football & NBA", Icons.Filled.SportsSoccer, onNavigateSporty),
-        QuickSectionTile("music", "Music Lounge", "Audio & Spotify", Icons.Filled.LibraryMusic, onNavigateMusic),
-        QuickSectionTile("news", "Newsroom", "Live Stories", Icons.Filled.Newspaper, onNavigateNews),
-        QuickSectionTile("radio", "Radio", "Stations", Icons.Filled.Podcasts, onNavigateRadio),
-        QuickSectionTile("movies", "Movies", "Fullscreen", Icons.Filled.Movie, onNavigateMovies)
+        QuickSectionTile("tv", "Viki’s TV", "Live Broadcast", Icons.Filled.LiveTv, onNavigateTv),
+        QuickSectionTile("radio", "Live Radio", "24/7 Streams", Icons.Filled.Podcasts, onNavigateRadio),
+        QuickSectionTile("movies", "Movies", "Trailers & Clips", Icons.Filled.Movie, onNavigateMovies),
+        QuickSectionTile("community", "Polls & Tips", "Reader Voice", Icons.Filled.HowToVote, onNavigateCommunity),
+        QuickSectionTile("offline", "Offline Saved", "Read Anytime", Icons.Filled.CloudDone, onNavigateOfflineLibrary),
+        QuickSectionTile("ai_desk", "AI Desk", "Search & Docs", Icons.Filled.AutoAwesome, onNavigateAiDesk)
     )
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Editorial Masthead Hero (Pure photograph, zero overlays)
         item {
@@ -179,9 +232,9 @@ fun HomeScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(204.dp)
+                            .height(168.dp)
                     )
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = BrandCatalog.SLOGAN.uppercase(),
                             style = MaterialTheme.typography.labelMedium,
@@ -214,17 +267,337 @@ fun HomeScreen(
             }
         }
 
-        // Content Snapshot Categories (No numeric news counts shown)
+        // Compact Local Pulse strip (Weather • Naira FX • Fuel Tracker)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenLocalPulse)
+                    .testTag("home_local_pulse_strip"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                SnapshotCountPill("Live", "News", onNavigateNews, Modifier.weight(1f))
-                SnapshotCountPill("${SportyTvRepository.COMPETITIONS.size}", "Leagues", onNavigateSporty, Modifier.weight(1f))
-                SnapshotCountPill("${BrandCatalog.marketplaceOfferings.size}", "Services", onNavigateServices, Modifier.weight(1f))
-                SnapshotCountPill("${com.example.data.JobsAndRadioAdsCatalog.jobOffers.size}", "Jobs", onNavigateJobs, Modifier.weight(1f))
-                SnapshotCountPill("2 FM", "Ads", onNavigateRadioAds, Modifier.weight(1f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudQueue,
+                        contentDescription = null,
+                        tint = ForestGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    val weatherPart = localPulse.weather?.let {
+                        "${it.city.name} ${"%.0f".format(java.util.Locale.US, it.tempC)}°C"
+                    } ?: "Abia Weather"
+                    val fxPart = localPulse.fx?.let {
+                        val fmt = java.text.NumberFormat.getNumberInstance(java.util.Locale.US).apply { maximumFractionDigits = 0 }
+                        "USD ₦${fmt.format(it.usdToNgn)}"
+                    } ?: "Naira FX"
+                    Text(
+                        text = "$weatherPart  •  $fxPart  •  Fuel",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Live",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StatusLiveGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Global Search Bar Shortcut (News, Movies & Music Lounge)
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onNavigateSearch)
+                    .testTag("home_global_search_bar"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = "Search",
+                        tint = ForestGreen,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Search news, movies & music lounge…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = ForestGreen.copy(alpha = 0.1f)
+                    ) {
+                        Text(
+                            text = "Filter",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ForestGreen,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Personalized Daily Digest Card & Favorite Topic Picker
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_daily_digest_card"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "DAILY DIGEST • FOR $greetingName".uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = favoriteTopics.take(3).joinToString(" • "),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(
+                            onClick = { showTopicPicker = true },
+                            modifier = Modifier.testTag("home_topics_picker_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = "Pick favorite topics",
+                                tint = ForestGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Topics", color = ForestGreen, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (digestArticles.isEmpty()) {
+                        Text(
+                            text = "Pull to refresh in Newsroom to personalize your daily briefing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        digestArticles.forEachIndexed { idx, art ->
+                            if (idx > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onNavigateNews)
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "•",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = WarmGold,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = art.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${art.category} • ${LiveNewsRepository.formatRelativeDate(art.publishedEpochMs)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Morning AI Audio Briefing (English / Igbo / Pidgin)
+        item {
+            val activeScript = briefingTexts[selectedBriefingLang]
+            val isGenerating = briefingLoadingLang == selectedBriefingLang
+            val isSpeakingBriefing = briefingTts.isSpeaking &&
+                briefingTts.activeArticleId == "morning_briefing_${selectedBriefingLang.name}"
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_morning_briefing_card"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = ForestGreenDeep),
+                border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.45f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "MORNING AI AUDIO BRIEFING",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Listen to today’s news in your language",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = IvoryBright
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.GraphicEq,
+                            contentDescription = null,
+                            tint = WarmGold,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(NewsSummaryLanguage.entries, key = { it.name }) { lang ->
+                            FilterChip(
+                                selected = selectedBriefingLang == lang,
+                                onClick = {
+                                    briefingTts.stop()
+                                    selectedBriefingLang = lang
+                                },
+                                label = { Text(lang.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ForestGreen,
+                                    labelColor = IvoryBright,
+                                    selectedContainerColor = WarmGold,
+                                    selectedLabelColor = ForestGreenDeep
+                                ),
+                                modifier = Modifier.testTag("briefing_lang_${lang.name.lowercase()}")
+                            )
+                        }
+                    }
+                    if (!activeScript.isNullOrBlank()) {
+                        Text(
+                            text = activeScript,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Ivory.copy(alpha = 0.92f),
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (!briefingError.isNullOrBlank()) {
+                        Text(
+                            text = briefingError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarmGold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val headlines = (digestArticles + livePhotoArticles.take(5))
+                                    .map { it.title }
+                                    .distinct()
+                                onGenerateMorningBriefing(headlines, favoriteTopics, selectedBriefingLang)
+                            },
+                            enabled = !isGenerating,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WarmGold,
+                                contentColor = ForestGreenDeep
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("generate_briefing_button")
+                        ) {
+                            if (isGenerating) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = ForestGreenDeep
+                                )
+                            } else {
+                                Text(if (activeScript.isNullOrBlank()) "Generate" else "Refresh", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (!activeScript.isNullOrBlank()) {
+                            Button(
+                                onClick = {
+                                    if (isSpeakingBriefing) {
+                                        briefingTts.stop()
+                                    } else {
+                                        briefingTts.speak(
+                                            "morning_briefing_${selectedBriefingLang.name}",
+                                            activeScript
+                                        )
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ForestGreen,
+                                    contentColor = IvoryBright
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("listen_briefing_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isSpeakingBriefing) Icons.Filled.Stop else Icons.Filled.GraphicEq,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (isSpeakingBriefing) "Stop" else "Listen")
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -477,13 +850,13 @@ fun HomeScreen(
             }
         }
 
-        // All 9 Sections Quick Grid (2 columns x 4 rows)
+        // Essential 2x3 Quick Desks Grid (full directory available inside More Desks)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 EditorialSectionHeader(
-                    eyebrow = "Directory",
-                    title = "Explore Every Desk",
-                    subtitle = "Direct access to broadcast, newsroom, cinema, services & account."
+                    eyebrow = "Quick Access",
+                    title = "Explore Key Desks",
+                    subtitle = "TV, live radio, movies, community polls, offline library & AI desk."
                 )
                 tiles.chunked(2).forEach { pair ->
                     Row(
@@ -590,111 +963,73 @@ fun HomeScreen(
                 onOpenAccountOrEnquiry = onNavigateAccount
             )
         }
-
-        // iOS / iPhone & Web App Access Card
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showIosGuide = true }
-                    .testTag("home_ios_access_card"),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = ForestGreen
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.PhoneIphone, contentDescription = null, tint = WarmGold, modifier = Modifier.size(22.dp))
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Using an iPhone or iPad?",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Add the Viki’s Media House web app to your Home Screen via Safari.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = ForestGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        // Featured Abia State Newsroom Card
-        item {
-            val leadPhoto = livePhotoArticles.firstOrNull()
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onNavigateNews)
-                    .testTag("home_news_banner"),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column {
-                    if (leadPhoto != null) {
-                        SmartEditorialImage(
-                            imageUrl = leadPhoto.imageUrl,
-                            fallbackResId = null,
-                            contentDescription = leadPhoto.title,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(150.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "VERIFIED NEWSROOM",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Abia, Nigeria & World Dispatches",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Verified news sections across Abia State, Nigeria, sports, business, technology, entertainment & world desks.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (leadPhoto != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Lead photo: ${leadPhoto.sourceName.ifBlank { leadPhoto.imageCredit }}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
-
-    if (showIosGuide) {
-        IosWebAccessSheet(onDismiss = { showIosGuide = false })
+    if (showTopicPicker) {
+        var draftTopics by remember(favoriteTopics) { mutableStateOf(favoriteTopics) }
+        ModalBottomSheet(
+            onDismissRequest = { showTopicPicker = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Pick Your Favorite Topics",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "We tailor your Daily Digest on Home around the beats you choose.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DAILY_DIGEST_TOPICS.forEach { topic ->
+                        val selected = draftTopics.contains(topic)
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                draftTopics = if (selected) {
+                                    (draftTopics - topic).ifEmpty { setOf(topic) }
+                                } else {
+                                    draftTopics + topic
+                                }
+                            },
+                            label = { Text(topic) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ForestGreen,
+                                selectedLabelColor = WarmGold
+                            ),
+                            modifier = Modifier.testTag("digest_topic_${topic.lowercase().replace(" ", "_")}")
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        onSaveFavoriteTopics(draftTopics)
+                        showTopicPicker = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ForestGreen,
+                        contentColor = IvoryBright
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("save_digest_topics_button")
+                ) {
+                    Text("Save My Topics")
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
     }
 }
 

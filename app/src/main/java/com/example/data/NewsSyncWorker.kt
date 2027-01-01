@@ -28,9 +28,15 @@ class NewsSyncWorker(
     companion object {
         private const val UNIQUE_WORK_NAME = "vikis_news_periodic_sync"
 
-        fun schedule(context: Context) {
+        fun schedule(
+            context: Context,
+            wifiOnly: Boolean = true,
+            replaceExisting: Boolean = false
+        ) {
+            val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiredNetworkType(networkType)
+                .setRequiresBatteryNotLow(true)
                 .build()
 
             val request = PeriodicWorkRequestBuilder<NewsSyncWorker>(
@@ -41,9 +47,15 @@ class NewsSyncWorker(
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
                 .build()
 
+            val policy = if (replaceExisting) {
+                ExistingPeriodicWorkPolicy.UPDATE
+            } else {
+                ExistingPeriodicWorkPolicy.KEEP
+            }
+
             WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
                 UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                policy,
                 request
             )
         }

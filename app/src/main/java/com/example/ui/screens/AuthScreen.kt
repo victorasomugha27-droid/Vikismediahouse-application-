@@ -74,8 +74,18 @@ import com.example.ui.theme.WarmGold
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    showOnboarding: Boolean = false,
+    onOnboardingComplete: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    if (showOnboarding) {
+        OnboardingSlidesScreen(
+            onFinished = onOnboardingComplete,
+            modifier = modifier
+        )
+        return
+    }
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }

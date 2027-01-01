@@ -156,6 +156,12 @@ fun SportyTvScreen(
         logoUrl: String?,
         currentlyFollowed: Boolean
     ) -> Unit,
+    remindedMatchIds: Set<String> = emptySet(),
+    onToggleMatchReminder: (SportyMatchItem) -> Unit = {},
+    matchPrediction: com.example.data.MatchPredictionTally? = null,
+    onLoadMatchPrediction: (String) -> Unit = {},
+    onDismissMatchPrediction: () -> Unit = {},
+    onSubmitMatchPrediction: (String, com.example.data.MatchPick) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     // 0=Matches, 1=NPFL, 2=NBA, 3=Tables, 4=Clubs, 5=Players, 6=Transfers, 7=Leagues, 8=Following
@@ -384,6 +390,7 @@ fun SportyTvScreen(
                     onOpenMatch = {
                         detailMatch = it
                         onLoadMatchSummary(it)
+                        onLoadMatchPrediction(it.id)
                     }
                 )
 
@@ -408,6 +415,7 @@ fun SportyTvScreen(
                     onOpenMatch = {
                         detailMatch = it
                         onLoadMatchSummary(it)
+                        onLoadMatchPrediction(it.id)
                     }
                 )
 
@@ -432,6 +440,7 @@ fun SportyTvScreen(
                     onOpenMatch = {
                         detailMatch = it
                         onLoadMatchSummary(it)
+                        onLoadMatchPrediction(it.id)
                     }
                 )
 
@@ -536,6 +545,7 @@ fun SportyTvScreen(
                     onOpenMatch = {
                         detailMatch = it
                         onLoadMatchSummary(it)
+                        onLoadMatchPrediction(it.id)
                     }
                 )
             }
@@ -556,9 +566,14 @@ fun SportyTvScreen(
                 onOpenClubProfile(comp, teamId, teamName, logoUrl)
             },
             onWatchFullscreen = { src -> fullscreenVideo = src },
+            isReminded = remindedMatchIds.contains(match.id),
+            onToggleReminder = { onToggleMatchReminder(match) },
+            matchPrediction = matchPrediction?.takeIf { it.matchId == match.id },
+            onSubmitPrediction = { pick -> onSubmitMatchPrediction(match.id, pick) },
             onDismiss = {
                 detailMatch = null
                 onDismissMatchSummary()
+                onDismissMatchPrediction()
             }
         )
     }

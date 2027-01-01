@@ -1,8 +1,16 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,37 +24,59 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.NotificationCategory
 import com.example.data.UiState
 import com.example.data.UserNotification
 import com.example.data.UserProfile
+import com.example.notifications.FcmManager
+import com.example.notifications.VikisNotificationHelper
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.LoadingStateCard
 import com.example.ui.theme.ForestGreen
+import com.example.ui.theme.ForestGreenDeep
+import com.example.ui.theme.IvoryBright
 import com.example.ui.theme.WarmGold
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationsScreen(
     notificationsState: UiState<List<UserNotification>>,
@@ -55,9 +85,35 @@ fun NotificationsScreen(
     onLoadLatestDigest: () -> Unit,
     onToggleRead: (String, Boolean) -> Unit,
     onDeleteNotification: (String) -> Unit,
-    onUpdatePreferences: (Boolean, Boolean, Boolean, Boolean) -> Unit,
+    onUpdatePreferences: (Boolean, Boolean, Boolean, Boolean, Boolean) -> Unit,
+    fcmToken: String? = null,
+    fcmSyncedTopics: List<String> = emptyList(),
+    isSyncingFcm: Boolean = false,
+    fcmStatusNote: String? = null,
+    onRefreshFcmToken: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var hasPermission by remember {
+        mutableStateOf(VikisNotificationHelper.hasNotificationPermission(context))
+    }
+    var copiedToken by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPermission = granted || VikisNotificationHelper.hasNotificationPermission(context)
+        if (hasPermission) {
+            VikisNotificationHelper.createNotificationChannels(context)
+            onRefreshFcmToken()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        hasPermission = VikisNotificationHelper.hasNotificationPermission(context)
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
@@ -65,15 +121,127 @@ fun NotificationsScreen(
     ) {
         item {
             EditorialSectionHeader(
-                eyebrow = "Alerts & Preferences",
-                title = "Notifications",
-                subtitle = "In-app inbox synced to your account. Remote push alerts require FCM setup."
+                eyebrow = "Firebase Cloud Messaging",
+                title = "Notifications & Reminders",
+                subtitle = "Real-time breaking news alerts, live broadcast reminders, and your synced inbox."
             )
+        }
+
+        // Push Notification Permission & Live FCM Status Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (hasPermission) ForestGreen else MaterialTheme.colorScheme.surfaceContainerLowest
+                ),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (hasPermission) WarmGold.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (hasPermission) WarmGold else ForestGreen.copy(alpha = 0.12f),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (hasPermission) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsOff,
+                                    contentDescription = null,
+                                    tint = if (hasPermission) ForestGreenDeep else ForestGreen,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (hasPermission) "Push Alerts Active" else "Enable Push Alerts",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (hasPermission) IvoryBright else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (hasPermission) {
+                                    "Connected to Firebase Cloud Messaging for breaking news & live broadcasts."
+                                } else {
+                                    "Allow Android notifications to receive breaking news and live broadcast reminders."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (hasPermission) IvoryBright.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (!hasPermission) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        hasPermission = true
+                                        onRefreshFcmToken()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ForestGreen,
+                                    contentColor = IvoryBright
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("enable_push_notifications_button")
+                            ) {
+                                Text("Allow Notifications")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    }
+                                    runCatching { context.startActivity(intent) }
+                                },
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Settings")
+                            }
+                        }
+                    } else if (fcmSyncedTopics.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            fcmSyncedTopics.forEach { topic ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = WarmGold.copy(alpha = 0.2f),
+                                    border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.5f))
+                                ) {
+                                    Text(
+                                        text = "#$topic",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = WarmGold,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Load Latest Editorial Digest Action
         item {
-            androidx.compose.material3.OutlinedButton(
+            OutlinedButton(
                 onClick = onLoadLatestDigest,
                 enabled = !isActionLoading,
                 modifier = Modifier
@@ -91,7 +259,7 @@ fun NotificationsScreen(
             }
         }
 
-        // Persisted Alert Preferences Card
+        // Persisted Alert Preferences + FCM Topic Switches
         if (profile != null) {
             item {
                 Card(
@@ -105,38 +273,143 @@ fun NotificationsScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Alert Preferences",
+                            text = "Push Topic Subscriptions",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        Text(
+                            text = "Each toggle updates both your account and your Firebase Cloud Messaging topic.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
                         PreferenceSwitchRow(
-                            label = "Viki’s TV Live Alerts",
-                            checked = profile.prefTvAlerts,
+                            label = "Breaking News Alerts",
+                            subtitle = "Topic: ${FcmManager.TOPIC_BREAKING_NEWS}",
+                            checked = profile.prefNewsAlerts,
                             onCheckedChange = {
-                                onUpdatePreferences(it, profile.prefNewsAlerts, profile.prefRadioAlerts, profile.prefMembershipAlerts)
+                                onUpdatePreferences(profile.prefTvAlerts, it, profile.prefRadioAlerts, profile.prefMembershipAlerts, profile.prefSportsAlerts)
                             }
                         )
                         PreferenceSwitchRow(
-                            label = "Abia State Newsroom",
-                            checked = profile.prefNewsAlerts,
+                            label = "Live Broadcast Reminders (Viki’s TV)",
+                            subtitle = "Topic: ${FcmManager.TOPIC_LIVE_BROADCASTS}",
+                            checked = profile.prefTvAlerts,
                             onCheckedChange = {
-                                onUpdatePreferences(profile.prefTvAlerts, it, profile.prefRadioAlerts, profile.prefMembershipAlerts)
+                                onUpdatePreferences(it, profile.prefNewsAlerts, profile.prefRadioAlerts, profile.prefMembershipAlerts, profile.prefSportsAlerts)
+                            }
+                        )
+                        PreferenceSwitchRow(
+                            label = "Sports & Match Alerts (NPFL / NBA)",
+                            subtitle = "Topic: ${FcmManager.TOPIC_SPORTS_ALERTS}",
+                            checked = profile.prefSportsAlerts,
+                            onCheckedChange = {
+                                onUpdatePreferences(profile.prefTvAlerts, profile.prefNewsAlerts, profile.prefRadioAlerts, profile.prefMembershipAlerts, it)
                             }
                         )
                         PreferenceSwitchRow(
                             label = "Radio & Music Lounge",
+                            subtitle = "Topic: ${FcmManager.TOPIC_RADIO_MUSIC}",
                             checked = profile.prefRadioAlerts,
                             onCheckedChange = {
-                                onUpdatePreferences(profile.prefTvAlerts, profile.prefNewsAlerts, it, profile.prefMembershipAlerts)
+                                onUpdatePreferences(profile.prefTvAlerts, profile.prefNewsAlerts, it, profile.prefMembershipAlerts, profile.prefSportsAlerts)
                             }
                         )
                         PreferenceSwitchRow(
                             label = "Membership & Trial Updates",
+                            subtitle = "Topic: ${FcmManager.TOPIC_MEMBERSHIP}",
                             checked = profile.prefMembershipAlerts,
                             onCheckedChange = {
-                                onUpdatePreferences(profile.prefTvAlerts, profile.prefNewsAlerts, profile.prefRadioAlerts, it)
+                                onUpdatePreferences(profile.prefTvAlerts, profile.prefNewsAlerts, profile.prefRadioAlerts, it, profile.prefSportsAlerts)
                             }
                         )
+                    }
+                }
+            }
+        }
+
+        // Device Token Registration Card (for targeted FCM testing / Firebase Console)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Device Push Registration",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isSyncingFcm) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = ForestGreen
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (!fcmToken.isNullOrBlank()) {
+                            "Token: ${fcmToken.take(18)}…${fcmToken.takeLast(10)}"
+                        } else {
+                            "Waiting for FCM registration token..."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!fcmStatusNote.isNullOrBlank()) {
+                        Text(
+                            text = fcmStatusNote,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    HorizontalDivider()
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                fcmToken?.let {
+                                    clipboard.setText(AnnotatedString(it))
+                                    copiedToken = true
+                                }
+                            },
+                            enabled = !fcmToken.isNullOrBlank(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("copy_fcm_token_button")
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (copiedToken) "Copied!" else "Copy Token")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                copiedToken = false
+                                onRefreshFcmToken()
+                            },
+                            enabled = !isSyncingFcm,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("refresh_fcm_token_button")
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sync Token")
+                        }
                     }
                 }
             }
@@ -168,7 +441,7 @@ fun NotificationsScreen(
                     item {
                         EmptyStateCard(
                             title = "You’re all caught up",
-                            message = "Updates about your free trial, enquiries, and newsroom announcements will appear here.",
+                            message = "Breaking news pushes, live broadcast reminders, and account updates will appear here.",
                             icon = Icons.Outlined.NotificationsOff
                         )
                     }
@@ -282,22 +555,29 @@ fun NotificationsScreen(
 @Composable
 private fun PreferenceSwitchRow(
     label: String,
+    subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

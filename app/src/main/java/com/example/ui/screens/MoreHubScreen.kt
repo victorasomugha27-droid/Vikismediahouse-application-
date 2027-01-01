@@ -26,15 +26,20 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
@@ -68,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.BrandCatalog
 import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.SocialMediaFollowCard
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.IvoryBright
@@ -102,10 +108,17 @@ fun MoreHubScreen(
     onNavigateDiscover: (() -> Unit)? = null,
     onNavigateDownloader: (() -> Unit)? = null,
     onNavigateAudio: (() -> Unit)? = null,
-    onNavigateAiDesk: (() -> Unit)? = null
+    onNavigateAiDesk: (() -> Unit)? = null,
+    onNavigateSearch: (() -> Unit)? = null,
+    offlineSavedCount: Int = 0,
+    onNavigateOfflineLibrary: (() -> Unit)? = null,
+    dataSaverEnabled: Boolean = false,
+    onToggleDataSaver: (() -> Unit)? = null,
+    onNavigateCommunity: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showIosGuide by remember { mutableStateOf(false) }
+    var showPrivacySheet by remember { mutableStateOf(false) }
     val items = buildList {
         if (onToggleTheme != null) {
             add(
@@ -115,6 +128,52 @@ fun MoreHubScreen(
                     subtitle = "Tap to toggle between Light Mode and Dark Mode",
                     icon = Icons.Filled.DarkMode,
                     onClick = onToggleTheme
+                )
+            )
+        }
+        if (onToggleDataSaver != null) {
+            add(
+                MoreMenuItem(
+                    id = "data_saver_toggle",
+                    title = "Data Saver: ${if (dataSaverEnabled) "On" else "Off"}",
+                    subtitle = "Always ask before loading heavy photos or videos",
+                    badge = if (dataSaverEnabled) "ON" else null,
+                    icon = Icons.Filled.DataSaverOn,
+                    onClick = onToggleDataSaver
+                )
+            )
+        }
+        if (onNavigateOfflineLibrary != null) {
+            add(
+                MoreMenuItem(
+                    id = "offline_library",
+                    title = "Offline Saved News & Movies",
+                    subtitle = "Read saved articles & watch downloaded trailers without internet",
+                    badge = if (offlineSavedCount > 0) "$offlineSavedCount" else null,
+                    icon = Icons.Filled.CloudDone,
+                    onClick = onNavigateOfflineLibrary
+                )
+            )
+        }
+        if (onNavigateCommunity != null) {
+            add(
+                MoreMenuItem(
+                    id = "community",
+                    title = "Community Polls & News Tips",
+                    subtitle = "Vote in reader polls or send a local news tip with photo",
+                    icon = Icons.Filled.HowToVote,
+                    onClick = onNavigateCommunity
+                )
+            )
+        }
+        if (onNavigateSearch != null) {
+            add(
+                MoreMenuItem(
+                    id = "global_search",
+                    title = "Global Search & Filters",
+                    subtitle = "Search and filter news stories, movies & music lounge tracks",
+                    icon = Icons.Filled.Search,
+                    onClick = onNavigateSearch
                 )
             )
         }
@@ -235,6 +294,13 @@ fun MoreHubScreen(
             icon = Icons.Filled.PhoneIphone,
             onClick = { showIosGuide = true }
         ))
+        add(MoreMenuItem(
+            id = "privacy_policy",
+            title = "Privacy Policy & Terms",
+            subtitle = "Permissions, data handling, AI notices & account deletion",
+            icon = Icons.Filled.PrivacyTip,
+            onClick = { showPrivacySheet = true }
+        ))
         add(
             MoreMenuItem(
                 id = "whatsapp",
@@ -329,10 +395,18 @@ fun MoreHubScreen(
                 }
             }
         }
+        item {
+            SocialMediaFollowCard(
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
     }
 
     if (showIosGuide) {
         IosWebAccessSheet(onDismiss = { showIosGuide = false })
+    }
+    if (showPrivacySheet) {
+        PrivacyPolicySheet(onDismiss = { showPrivacySheet = false })
     }
 }
 

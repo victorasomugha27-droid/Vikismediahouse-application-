@@ -30,9 +30,12 @@ class LiveScoreRepository(
     suspend fun fetchLiveAndUpcomingFixtures(defaultStreamUrl: String? = null): List<SportyMatchItem> =
         withContext(Dispatchers.IO) {
             val todayCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-            val todayStr = DATE_FMT.get()!!.format(todayCal.time)
+            val formatter = DATE_FMT.get() ?: SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val todayStr = formatter.format(todayCal.time)
             val tomorrowCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
-            val tomorrowStr = DATE_FMT.get()!!.format(tomorrowCal.time)
+            val tomorrowStr = formatter.format(tomorrowCal.time)
 
             val (liveSoccer, todaySoccer, tomSoccer, liveBasket, todayBasket) = coroutineScope {
                 val lsLive = async { getJson("$BASE_API/live/soccer/0?MD=1")?.optJSONArray("Stages") }

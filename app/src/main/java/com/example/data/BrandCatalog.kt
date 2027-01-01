@@ -10,6 +10,40 @@ object BrandCatalog {
     const val WHATSAPP_BASE = "https://wa.me/2349017134610"
     const val MEMBERSHIP_PRICE_NGN = 2000
 
+    data class SocialMediaLink(
+        val id: String,
+        val platform: String,
+        val handle: String,
+        val url: String
+    )
+
+    val socialLinks: List<SocialMediaLink> = listOf(
+        SocialMediaLink(
+            id = "instagram",
+            platform = "Instagram",
+            handle = "@vikismediahouse",
+            url = "https://www.instagram.com/vikismediahouse"
+        ),
+        SocialMediaLink(
+            id = "x",
+            platform = "X",
+            handle = "@VIKIMEDIAHOUSE",
+            url = "https://x.com/VIKIMEDIAHOUSE"
+        ),
+        SocialMediaLink(
+            id = "tiktok",
+            platform = "TikTok",
+            handle = "@vikis.media.house",
+            url = "https://www.tiktok.com/@vikis.media.house"
+        ),
+        SocialMediaLink(
+            id = "youtube",
+            platform = "YouTube",
+            handle = "@vikismediahouse",
+            url = "https://www.youtube.com/@vikismediahouse"
+        )
+    )
+
     val homeUpdates: List<HomeUpdateItem> = listOf(
         HomeUpdateItem(
             id = "upd_abia_otti",
@@ -81,34 +115,62 @@ object BrandCatalog {
     val marketplaceSpotlights: List<MarketplaceSpotlight> = MarketplaceCatalog.spotlights
     val marketplaceOfferings: List<MarketplaceOffering> = MarketplaceCatalog.offerings
 
-    // Section 5: Radio — KEPT EXACTLY UNCHANGED as requested
+    // Section 5: Live Radio Stations (free HTTPS streams playing directly in-app with lock-screen controls)
     val radioStations: List<MediaChannelItem> = listOf(
         MediaChannelItem(
             id = "radio_flagship",
             type = MediaType.RADIO,
-            title = "Viki’s Radio Flagship",
-            subtitle = "Morning briefing, live commentary, listener shout-outs, and curated sound.",
-            scheduleOrTag = "Live Format",
-            category = "Talk & News",
-            streamUrl = null
+            title = "Viki’s Radio — Main Mix Live",
+            subtitle = "24/7 listener-supported eclectic music, talk breaks, and global sound.",
+            scheduleOrTag = "LIVE • AAC 128k",
+            category = "Talk & Mix",
+            streamUrl = "https://stream.radioparadise.com/aac-128",
+            imageResId = R.drawable.img_hero_studio,
+            durationOrSlot = "24/7 Live"
         ),
         MediaChannelItem(
             id = "radio_abia_voice",
             type = MediaType.RADIO,
-            title = "Abia Business & Market Pulse",
-            subtitle = "Trade news from Ariaria, commerce interviews, and SME spotlights.",
-            scheduleOrTag = "Business",
-            category = "Business",
-            streamUrl = null
+            title = "Viki’s Global Pulse Radio",
+            subtitle = "World grooves, African rhythms, and international diaspora selections.",
+            scheduleOrTag = "LIVE • World Mix",
+            category = "World & Culture",
+            streamUrl = "https://stream.radioparadise.com/global-128",
+            imageResId = R.drawable.img_music_lounge,
+            durationOrSlot = "24/7 Live"
         ),
         MediaChannelItem(
-            id = "radio_evening_talk",
+            id = "radio_mellow_lounge",
             type = MediaType.RADIO,
-            title = "Evening Stories & Civic Talk",
-            subtitle = "Long-form interviews, literature readings, and diaspora conversations.",
-            scheduleOrTag = "Evening",
-            category = "Culture",
-            streamUrl = null
+            title = "Mellow Evening & Focus Radio",
+            subtitle = "Calm acoustic, soul, and relaxed evening blends for reading or rest.",
+            scheduleOrTag = "LIVE • Mellow",
+            category = "Relax & Study",
+            streamUrl = "https://stream.radioparadise.com/mellow-128",
+            imageResId = R.drawable.img_abia_newsroom,
+            durationOrSlot = "24/7 Live"
+        ),
+        MediaChannelItem(
+            id = "radio_groove_salad",
+            type = MediaType.RADIO,
+            title = "Groove Salad Ambient FM",
+            subtitle = "Smooth downtempo beats and chill instrumental radio around the clock.",
+            scheduleOrTag = "LIVE • Ambient",
+            category = "Ambient",
+            streamUrl = "https://ice1.somafm.com/groovesalad-128-mp3",
+            imageResId = R.drawable.img_energy_grid,
+            durationOrSlot = "24/7 Live"
+        ),
+        MediaChannelItem(
+            id = "radio_beat_blender",
+            type = MediaType.RADIO,
+            title = "Night Drive Beat Blender",
+            subtitle = "Deep house and upbeat downtempo sessions for evening drives.",
+            scheduleOrTag = "LIVE • Beats",
+            category = "Lounge",
+            streamUrl = "https://ice1.somafm.com/beatblender-128-mp3",
+            imageResId = R.drawable.img_concert_crowd,
+            durationOrSlot = "24/7 Live"
         )
     )
 
@@ -132,7 +194,19 @@ object BrandCatalog {
             title = "Cloud Firestore Database & Rules",
             statusLabel = "Active",
             isConfigured = true,
-            detail = "Private user profiles, bookmarks, follows, enquiries, and notifications isolated per user UID. Schema & backup guide documented in docs/DATABASE_AND_STORAGE.md."
+            detail = "Private user profiles, bookmarks, follows, enquiries, AI analyses, device tokens, and notifications isolated per user UID."
+        ),
+        ConfigCheckItem(
+            title = "Firebase Cloud Messaging (Push Alerts)",
+            statusLabel = "Active",
+            isConfigured = true,
+            detail = "Breaking news (breaking_news), live broadcast reminders (live_broadcasts), sports, radio & membership topics synced with Android notification channels."
+        ),
+        ConfigCheckItem(
+            title = "AI Research & Document Analyzer",
+            statusLabel = "Active",
+            isConfigured = true,
+            detail = "Live Google Search grounding and PDF/Word/Excel/PowerPoint analysis powered by Firebase AI Logic with App Check attestation (no API key required)."
         ),
         ConfigCheckItem(
             title = "Live Newsroom & Editorials",

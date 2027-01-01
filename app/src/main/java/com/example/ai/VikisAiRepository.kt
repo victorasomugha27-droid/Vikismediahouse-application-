@@ -10,10 +10,19 @@ import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
+
+enum class NewsSummaryLanguage(val label: String, val speechHint: String) {
+    ENGLISH("English", "en-NG"),
+    IGBO("Igbo", "ig-NG"),
+    PIDGIN("Pidgin", "en-NG")
+}
 
 data class GroundedSource(
     val title: String,
@@ -176,6 +185,32 @@ class VikisAiRepository {
         )
     }
 
+    private val primarySummaryModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = PRIMARY_MODEL,
+            generationConfig = generationConfig {
+                maxOutputTokens = 1024
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+            },
+            systemInstruction = content {
+                text(SUMMARY_SYSTEM_INSTRUCTION)
+            }
+        )
+    }
+
+    private val fallbackSummaryModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL,
+            generationConfig = generationConfig {
+                maxOutputTokens = 1024
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+            },
+            systemInstruction = content {
+                text(SUMMARY_SYSTEM_INSTRUCTION)
+            }
+        )
+    }
+
     suspend fun searchWithGoogleGrounding(
         query: String,
         onPartialText: (String) -> Unit = {}
@@ -318,6 +353,123 @@ class VikisAiRepository {
         }
     }
 
+    suspend fun summarizeArticleInLanguage(
+        title: String,
+        body: String,
+        language: NewsSummaryLanguage
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        val cleanBody = body.trim().take(6000)
+        if (cleanTitle.isBlank() && cleanBody.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Article text is empty."))
+        }
+        val languageInstruction = when (language) {
+            NewsSummaryLanguage.ENGLISH ->
+                "Summarize this news story clearly in plain English in 3 short sentences plus 2 concise bullet takeaways."
+            NewsSummaryLanguage.IGBO ->
+                "Summarize this news story clearly in natural, accurate standard Igbo (asụsụ Igbo) in 3 short sentences plus 2 concise bullet takeaways. Keep proper nouns (names, places, organizations) accurate."
+            NewsSummaryLanguage.PIDGIN ->
+                "Summarize this news story clearly in natural, respectful Nigerian Pidgin English in 3 short sentences plus 2 concise bullet takeaways. Keep facts, names, dates, and figures accurate."
+        }
+        val prompt = "$languageInstruction\n\nHEADLINE: $cleanTitle\n\nSTORY:\n$cleanBody"
+        try {
+            val summary = withTransientFailover(
+                primaryCall = {
+                    withTimeout(PRIMARY_TIMEOUT_MS) {
+                        val sb = StringBuilder()
+                        primarySummaryModel.generateContentStream(prompt).collect { chunk ->
+                            chunk.text?.takeIf { it.isNotEmpty() }?.let { sb.append(it) }
+                        }
+                        sb.toString().trim().ifBlank {
+                            throw IllegalStateException("Empty summary returned. Please retry.")
+                        }
+                    }
+                },
+                fallbackCall = {
+                    withTimeout(FALLBACK_TIMEOUT_MS) {
+                        val sb = StringBuilder()
+                        fallbackSummaryModel.generateContentStream(prompt).collect { chunk ->
+                            chunk.text?.takeIf { it.isNotEmpty() }?.let { sb.append(it) }
+                        }
+                        sb.toString().trim().ifBlank {
+                            throw IllegalStateException("Empty summary returned. Please retry.")
+                        }
+                    }
+                }
+            )
+            Result.success(summary)
+        } catch (e: TimeoutCancellationException) {
+            Result.failure(Exception("Summary timed out. Please try again.", e))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(Exception(friendlyErrorMessage(e), e))
+        }
+    }
+
+    suspend fun generateMorningBriefing(
+        headlines: List<String>,
+        favoriteTopics: Set<String>,
+        language: NewsSummaryLanguage
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanHeadlines = headlines.map { it.trim() }.filter { it.isNotBlank() }.take(8)
+        if (cleanHeadlines.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("Refresh the Newsroom first to generate today’s audio briefing."))
+        }
+        val topicsText = favoriteTopics.joinToString(", ").ifBlank { "Abia State, Nigeria, Sports" }
+        val langRule = when (language) {
+            NewsSummaryLanguage.ENGLISH ->
+                "Write a warm, crisp 60-second radio morning briefing script in plain English."
+            NewsSummaryLanguage.IGBO ->
+                "Write a warm, crisp 60-second radio morning briefing script in natural standard Igbo (asụsụ Igbo). Keep proper nouns accurate."
+            NewsSummaryLanguage.PIDGIN ->
+                "Write a warm, crisp 60-second radio morning briefing script in natural, respectful Nigerian Pidgin English. Keep names, places, and facts accurate."
+        }
+        val prompt = buildString {
+            appendLine(langRule)
+            appendLine("Start with a brief greeting from Viki’s Media House.")
+            appendLine("Do NOT use markdown symbols, asterisks, or bullet characters so it reads aloud smoothly.")
+            appendLine("Reader focus topics: $topicsText")
+            appendLine("Top verified headlines today:")
+            cleanHeadlines.forEachIndexed { idx, h ->
+                appendLine("${idx + 1}. $h")
+            }
+        }
+        try {
+            val script = withTransientFailover(
+                primaryCall = {
+                    withTimeout(PRIMARY_TIMEOUT_MS) {
+                        val sb = StringBuilder()
+                        primarySummaryModel.generateContentStream(prompt).collect { chunk ->
+                            chunk.text?.takeIf { it.isNotEmpty() }?.let { sb.append(it) }
+                        }
+                        sb.toString().trim().ifBlank {
+                            throw IllegalStateException("Empty briefing returned. Please retry.")
+                        }
+                    }
+                },
+                fallbackCall = {
+                    withTimeout(FALLBACK_TIMEOUT_MS) {
+                        val sb = StringBuilder()
+                        fallbackSummaryModel.generateContentStream(prompt).collect { chunk ->
+                            chunk.text?.takeIf { it.isNotEmpty() }?.let { sb.append(it) }
+                        }
+                        sb.toString().trim().ifBlank {
+                            throw IllegalStateException("Empty briefing returned. Please retry.")
+                        }
+                    }
+                }
+            )
+            Result.success(script)
+        } catch (e: TimeoutCancellationException) {
+            Result.failure(Exception("Morning briefing timed out. Please retry.", e))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(Exception(friendlyErrorMessage(e), e))
+        }
+    }
+
     private suspend fun streamDocText(
         model: com.google.firebase.ai.GenerativeModel,
         promptContent: com.google.firebase.ai.type.Content,
@@ -429,17 +581,24 @@ class VikisAiRepository {
     ): T {
         return try {
             primaryCall()
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            fallbackCall()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientError(e)) throw e
+            currentCoroutineContext().ensureActive()
             fallbackCall()
         }
     }
 
     private fun isTransientError(e: Exception): Boolean {
-        if (e is kotlinx.coroutines.TimeoutCancellationException) return true
+        if (e is TimeoutCancellationException) return true
         val msg = e.message.orEmpty().lowercase()
+        if (msg.contains("400") || msg.contains("401") || msg.contains("403") || msg.contains("app check")) {
+            return false
+        }
         return msg.contains("503") ||
             msg.contains("504") ||
             msg.contains("429") ||
@@ -472,6 +631,10 @@ class VikisAiRepository {
         private const val PRIMARY_TIMEOUT_MS = 25_000L
         private const val PRIMARY_DOC_TIMEOUT_MS = 40_000L
         private const val FALLBACK_TIMEOUT_MS = 35_000L
+        private const val SUMMARY_SYSTEM_INSTRUCTION =
+            "You are a factual newsroom editor for Viki's Media House. " +
+                "Summarize news strictly from the provided headline and story without inventing facts. " +
+                "Write clearly for everyday readers."
 
         fun serializeSources(sources: List<GroundedSource>): String {
             val arr = JSONArray()

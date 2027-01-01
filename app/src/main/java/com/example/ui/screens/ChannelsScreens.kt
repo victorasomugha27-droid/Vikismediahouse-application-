@@ -27,14 +27,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -52,6 +57,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -82,10 +88,15 @@ import com.example.R
 import com.example.data.AudioSource
 import com.example.data.BrandCatalog
 import com.example.data.FilmReleaseItem
+import com.example.data.LocalPulseCatalog
 import com.example.data.MediaBookmark
 import com.example.data.MediaCatalog
 import com.example.data.MediaChannelItem
 import com.example.data.MediaType
+import com.example.data.OfflineMovieRecord
+import com.example.data.OfflineSaveStatus
+import com.example.data.RadioShoutout
+import com.example.data.RadioShowSlot
 import com.example.data.SongUpdateItem
 import com.example.data.SportyTvVideoItem
 import com.example.data.VideoSource
@@ -103,6 +114,7 @@ import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.Ivory
 import com.example.ui.theme.IvoryBright
+import com.example.ui.theme.StatusLiveGreen
 import com.example.ui.theme.WarmGold
 
 @Composable
@@ -402,6 +414,16 @@ fun AudioHubScreen(
     liveSongs: List<SongUpdateItem> = emptyList(),
     isRefreshingReleases: Boolean = false,
     onRefreshReleases: () -> Unit = {},
+    onSetSleepTimer: (Int) -> Unit = {},
+    liveNgStations: List<MediaChannelItem> = emptyList(),
+    isLoadingNgStations: Boolean = false,
+    onRefreshNgStations: () -> Unit = {},
+    remindedShowIds: Set<String> = emptySet(),
+    onToggleShowReminder: (RadioShowSlot) -> Unit = {},
+    radioShoutouts: List<RadioShoutout> = emptyList(),
+    currentUserId: String? = null,
+    onSubmitShoutout: (requestType: String, stationName: String, message: String) -> Unit = { _, _, _ -> },
+    onDeleteShoutout: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
@@ -453,18 +475,30 @@ fun AudioHubScreen(
                 onToggleBookmark = onToggleBookmark,
                 liveSongs = liveSongs,
                 isRefreshingReleases = isRefreshingReleases,
-                onRefreshReleases = onRefreshReleases
+                onRefreshReleases = onRefreshReleases,
+                onSetSleepTimer = onSetSleepTimer
             )
         } else {
-            // Radio tab intentionally left completely unchanged as requested
-            ChannelStandbyScreen(
-                eyebrow = "Section 5 • Live Audio",
-                title = "Radio Stations",
-                subtitle = "Regional talk, trade updates, and evening programmes awaiting verified broadcast URLs.",
-                bannerResId = R.drawable.img_music_lounge,
-                channels = BrandCatalog.radioStations,
+            val mergedStations = remember(liveNgStations) {
+                (BrandCatalog.radioStations + liveNgStations).distinctBy { it.streamUrl?.lowercase() ?: it.id }
+            }
+            LiveRadioStationsScreen(
+                stations = mergedStations,
+                liveNgCount = liveNgStations.size,
+                isLoadingNgStations = isLoadingNgStations,
+                onRefreshNgStations = onRefreshNgStations,
                 bookmarks = bookmarks,
-                onToggleBookmark = onToggleBookmark
+                audioState = audioState,
+                onPlayTrack = onPlayTrack,
+                onTogglePlayPause = onTogglePlayPause,
+                onToggleBookmark = onToggleBookmark,
+                onSetSleepTimer = onSetSleepTimer,
+                remindedShowIds = remindedShowIds,
+                onToggleShowReminder = onToggleShowReminder,
+                shoutouts = radioShoutouts,
+                currentUserId = currentUserId,
+                onSubmitShoutout = onSubmitShoutout,
+                onDeleteShoutout = onDeleteShoutout
             )
         }
     }
@@ -488,7 +522,8 @@ private fun MusicLoungeScreen(
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
     liveSongs: List<SongUpdateItem>,
     isRefreshingReleases: Boolean,
-    onRefreshReleases: () -> Unit
+    onRefreshReleases: () -> Unit,
+    onSetSleepTimer: (Int) -> Unit
 ) {
     val ytMusicVideos = MediaCatalog.youtubeMusicVideos
     var selectedYtId by remember { mutableStateOf(ytMusicVideos.first().id) }
@@ -780,6 +815,13 @@ private fun MusicLoungeScreen(
                             color = Ivory.copy(alpha = 0.78f)
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SleepTimerStrip(
+                        audioState = audioState,
+                        onSetSleepTimer = onSetSleepTimer,
+                        darkSurface = true
+                    )
                 }
             }
         }
@@ -1079,6 +1121,88 @@ private fun MusicLoungeScreen(
     }
 }
 
+@Composable
+private fun SleepTimerStrip(
+    audioState: AudioPlayerState,
+    onSetSleepTimer: (Int) -> Unit,
+    darkSurface: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val options = remember { listOf(0, 15, 30, 45, 60) }
+    val remainingSec = audioState.sleepTimerRemainingSec
+    val remainingText = if (remainingSec > 0) {
+        val m = remainingSec / 60
+        val s = remainingSec % 60
+        String.format("%02d:%02d", m, s)
+    } else null
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (darkSurface) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if (darkSurface) WarmGold.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.Schedule,
+                        contentDescription = null,
+                        tint = if (darkSurface) WarmGold else ForestGreen,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Sleep Timer",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (darkSurface) Color.White else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (remainingText != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = WarmGold
+                    ) {
+                        Text(
+                            text = "Pauses in $remainingText",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = ForestGreen,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(options, key = { it }) { minutes ->
+                    val selected = audioState.sleepTimerMinutes == minutes
+                    val label = if (minutes == 0) "Off" else "${minutes}m"
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSetSleepTimer(minutes) },
+                        label = { Text(label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = WarmGold,
+                            selectedLabelColor = ForestGreen,
+                            labelColor = if (darkSurface) Color.White else MaterialTheme.colorScheme.onSurface
+                        ),
+                        modifier = Modifier.testTag("sleep_timer_$minutes")
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MoviesScreen(
@@ -1087,6 +1211,9 @@ fun MoviesScreen(
     liveFilms: List<FilmReleaseItem> = emptyList(),
     isRefreshingReleases: Boolean = false,
     onRefreshReleases: () -> Unit = {},
+    offlineMovies: List<OfflineMovieRecord> = emptyList(),
+    onToggleFilmBookmark: ((FilmReleaseItem, Boolean) -> Unit)? = null,
+    onOpenOfflineLibrary: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val allItems = BrandCatalog.moviesAndVideos
@@ -1105,11 +1232,32 @@ fun MoviesScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            EditorialSectionHeader(
-                eyebrow = "Cinema, Trailers & Live YouTube",
-                title = "Movies & New Releases",
-                subtitle = "Watch trending 2026 film trailers and YouTube channels right inside the app."
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                EditorialSectionHeader(
+                    eyebrow = "Cinema, Trailers & Live YouTube",
+                    title = "Movies & New Releases",
+                    subtitle = "Save films & trailers to watch offline inside the app."
+                )
+                OutlinedButton(
+                    onClick = onOpenOfflineLibrary,
+                    modifier = Modifier.testTag("movies_open_offline_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudDone,
+                        contentDescription = null,
+                        tint = ForestGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (offlineMovies.isNotEmpty()) {
+                            "Open Offline Saved (${offlineMovies.size})"
+                        } else {
+                            "Open Offline Saved Library"
+                        }
+                    )
+                }
+            }
         }
         if (liveFilms.isNotEmpty() || isRefreshingReleases) {
             item {
@@ -1246,13 +1394,34 @@ fun MoviesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = listOfNotNull(item.category, item.durationOrSlot)
-                                    .joinToString(" • "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                fontWeight = FontWeight.Bold
-                            )
+                            val offlineEntry = offlineMovies.firstOrNull { it.id == item.id }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = listOfNotNull(item.category, item.durationOrSlot)
+                                        .joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (offlineEntry != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (offlineEntry.hasLocalVideo) StatusLiveGreen.copy(alpha = 0.14f) else ForestGreen.copy(alpha = 0.12f)
+                                    ) {
+                                        Text(
+                                            text = if (offlineEntry.hasLocalVideo) "OFFLINE" else "SAVED",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (offlineEntry.hasLocalVideo) StatusLiveGreen else ForestGreen,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = item.title,
@@ -1355,12 +1524,18 @@ fun MoviesScreen(
                         .height(48.dp)
                 ) {
                     Icon(
-                        imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        imageVector = if (isSaved) Icons.Filled.CloudDone else Icons.Outlined.BookmarkBorder,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isSaved) "Remove from Watchlist" else "Save to Watchlist")
+                    Text(
+                        when {
+                            isSaved -> "Remove from Watchlist & Offline"
+                            !movie.youtubeVideoId.isNullOrBlank() -> "Save Poster & Details Offline"
+                            else -> "Save Movie Offline"
+                        }
+                    )
                 }
                 Spacer(modifier = Modifier.height(20.dp))
             }
@@ -1432,9 +1607,14 @@ fun MoviesScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                val offlineFilm = offlineMovies.firstOrNull { it.id == film.id }
                 Button(
                     onClick = {
-                        onToggleBookmark(asChannel, isSaved)
+                        if (onToggleFilmBookmark != null) {
+                            onToggleFilmBookmark(film, isSaved)
+                        } else {
+                            onToggleBookmark(asChannel, isSaved)
+                        }
                         inspectedFilm = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
@@ -1443,12 +1623,19 @@ fun MoviesScreen(
                         .height(48.dp)
                 ) {
                     Icon(
-                        imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        imageVector = if (isSaved) Icons.Filled.CloudDone else Icons.Outlined.BookmarkBorder,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isSaved) "Remove from Watchlist" else "Save to Watchlist")
+                    Text(
+                        when {
+                            isSaved && offlineFilm?.status == OfflineSaveStatus.SAVING -> "Cancel & Remove Offline"
+                            isSaved -> "Remove from Watchlist & Offline"
+                            !film.trailerUrl.isNullOrBlank() -> "Save & Download Trailer Offline"
+                            else -> "Save Poster & Details Offline"
+                        }
+                    )
                 }
                 Text(
                     text = "Film artwork & trailer preview via public iTunes Chart RSS.",
@@ -1462,45 +1649,250 @@ fun MoviesScreen(
 }
 
 @Composable
-private fun ChannelStandbyScreen(
-    eyebrow: String,
-    title: String,
-    subtitle: String,
-    bannerResId: Int,
-    channels: List<MediaChannelItem>,
+private fun LiveRadioStationsScreen(
+    stations: List<MediaChannelItem>,
+    liveNgCount: Int = 0,
+    isLoadingNgStations: Boolean = false,
+    onRefreshNgStations: () -> Unit = {},
     bookmarks: List<MediaBookmark>,
+    audioState: AudioPlayerState,
+    onPlayTrack: (SongUpdateItem, List<SongUpdateItem>) -> Unit,
+    onTogglePlayPause: () -> Unit,
     onToggleBookmark: (MediaChannelItem, Boolean) -> Unit,
+    onSetSleepTimer: (Int) -> Unit,
+    remindedShowIds: Set<String> = emptySet(),
+    onToggleShowReminder: (RadioShowSlot) -> Unit = {},
+    shoutouts: List<RadioShoutout> = emptyList(),
+    currentUserId: String? = null,
+    onSubmitShoutout: (requestType: String, stationName: String, message: String) -> Unit = { _, _, _ -> },
+    onDeleteShoutout: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedChannelId by remember(channels) { mutableStateOf(channels.firstOrNull()?.id.orEmpty()) }
-    val selectedChannel = channels.firstOrNull { it.id == selectedChannelId } ?: channels.firstOrNull()
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
-
-    val categories = remember(channels) { listOf("All") + channels.map { it.category }.distinct() }
-    var selectedCategory by remember(channels) { mutableStateOf("All") }
-    val visibleChannels = remember(selectedCategory, channels) {
-        if (selectedCategory == "All") channels else channels.filter { it.category == selectedCategory }
+    val stationQueue = remember(stations) {
+        stations.mapNotNull { ch ->
+            val url = ch.streamUrl?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            SongUpdateItem(
+                id = ch.id,
+                title = ch.title,
+                artist = "Viki’s Live Radio",
+                genre = ch.category,
+                releaseLabel = "24/7 Live",
+                mood = "Broadcast",
+                duration = "LIVE",
+                audioUrl = url,
+                imageResId = ch.imageResId ?: R.drawable.img_music_lounge
+            )
+        }
     }
+    val categories = remember(stations) { listOf("All") + stations.map { it.category }.distinct() }
+    var selectedCategory by remember(stations) { mutableStateOf("All") }
+    val visibleStations = remember(selectedCategory, stations) {
+        if (selectedCategory == "All") stations else stations.filter { it.category == selectedCategory }
+    }
+    val activeStation = stationQueue.firstOrNull { it.id == audioState.currentTrack?.id }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            EditorialSectionHeader(
-                eyebrow = eyebrow,
-                title = title,
-                subtitle = subtitle
-            )
-        }
-        if (selectedChannel != null) {
-            item {
-                HonestStreamStandbyCard(
-                    channelTitle = selectedChannel.title,
-                    channelTypeLabel = "${selectedChannel.type.label} • ${selectedChannel.scheduleOrTag}",
-                    bannerResId = bannerResId
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                EditorialSectionHeader(
+                    eyebrow = if (liveNgCount > 0) "24/7 Live • $liveNgCount Nigerian FM Streams" else "24/7 Live Broadcast",
+                    title = "Live Radio Stations",
+                    subtitle = "Tap any station to listen live with lock-screen & headset controls.",
+                    modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = onRefreshNgStations,
+                    modifier = Modifier.testTag("refresh_ng_radio_button")
+                ) {
+                    if (isLoadingNgStations) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh Nigerian radio stations", tint = ForestGreen)
+                    }
+                }
+            }
+        }
+        // Upcoming Radio Shows Countdown & Alerts
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Upcoming Shows & Countdown Alerts",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(LocalPulseCatalog.upcomingShows, key = { it.id }) { show ->
+                        val isReminded = remindedShowIds.contains(show.id)
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            border = BorderStroke(1.dp, if (isReminded) ForestGreen else MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(230.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = show.formatCountdown(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StatusLiveGreen,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = show.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${show.watTimeLabel} • ${show.host}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                OutlinedButton(
+                                    onClick = { onToggleShowReminder(show) },
+                                    modifier = Modifier.fillMaxWidth().testTag("show_remind_${show.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isReminded) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (isReminded) "Alert Set" else "Remind Me")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = ForestGreenDeep)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (activeStation != null && audioState.isPlaying) {
+                                StatusLiveGreen.copy(alpha = 0.25f)
+                            } else {
+                                WarmGold.copy(alpha = 0.2f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (activeStation != null && audioState.isPlaying) StatusLiveGreen else WarmGold
+                            )
+                        ) {
+                            Text(
+                                text = when {
+                                    activeStation != null && audioState.isBuffering -> "BUFFERING LIVE…"
+                                    activeStation != null && audioState.isPlaying -> "ON AIR • LOCK-SCREEN READY"
+                                    else -> "LIVE RADIO TUNER"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (activeStation != null && audioState.isPlaying) Color(0xFF8BE4A3) else WarmGold,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val shown = activeStation ?: stationQueue.firstOrNull()
+                        Icon(
+                            imageVector = Icons.Filled.GraphicEq,
+                            contentDescription = null,
+                            tint = WarmGold,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = shown?.title ?: "Select a live station",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = IvoryBright,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = audioState.errorMessage
+                                    ?: shown?.let { "${it.genre} • Controls stay available on your lock screen" }
+                                    ?: "Choose a stream below to start listening.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Ivory.copy(alpha = 0.8f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = WarmGold,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clickable {
+                                    if (activeStation != null) {
+                                        onTogglePlayPause()
+                                    } else {
+                                        stationQueue.firstOrNull()?.let { onPlayTrack(it, stationQueue) }
+                                    }
+                                }
+                                .testTag("radio_hero_play_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (activeStation != null && audioState.isBuffering) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.dp,
+                                        color = ForestGreenDeep
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (activeStation != null && audioState.isPlaying) {
+                                            Icons.Filled.Pause
+                                        } else {
+                                            Icons.Filled.PlayArrow
+                                        },
+                                        contentDescription = if (activeStation != null && audioState.isPlaying) "Pause radio" else "Play radio",
+                                        tint = ForestGreenDeep,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    SleepTimerStrip(
+                        audioState = audioState,
+                        onSetSleepTimer = onSetSleepTimer,
+                        darkSurface = true
+                    )
+                }
             }
         }
         if (categories.size > 2) {
@@ -1520,15 +1912,220 @@ private fun ChannelStandbyScreen(
                 }
             }
         }
-        items(visibleChannels, key = { it.id }) { channel ->
-            val isSaved = bookmarkedIds.contains(channel.id)
-            ChannelDirectoryCard(
-                item = channel,
-                isSelected = channel.id == selectedChannel?.id,
-                isBookmarked = isSaved,
-                onSelect = { selectedChannelId = channel.id },
-                onToggleBookmark = { onToggleBookmark(channel, isSaved) }
-            )
+        items(visibleStations, key = { it.id }) { station ->
+            val asSong = stationQueue.firstOrNull { it.id == station.id }
+            val isCurrent = audioState.currentTrack?.id == station.id
+            val isPlayingNow = isCurrent && audioState.isPlaying
+            val isSaved = bookmarkedIds.contains(station.id)
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (asSong != null) {
+                            if (isCurrent) onTogglePlayPause() else onPlayTrack(asSong, stationQueue)
+                        }
+                    }
+                    .testTag("radio_station_${station.id}"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+                ),
+                border = BorderStroke(
+                    width = if (isCurrent) 1.5.dp else 1.dp,
+                    color = if (isCurrent) WarmGold else MaterialTheme.colorScheme.outlineVariant
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(id = station.imageResId ?: R.drawable.img_music_lounge),
+                        contentDescription = station.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = if (isPlayingNow) StatusLiveGreen else ForestGreen
+                            ) {
+                                Text(
+                                    text = if (isPlayingNow) "ON AIR" else "LIVE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                            Text(
+                                text = station.category.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = station.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = station.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = { onToggleBookmark(station, isSaved) }) {
+                        Icon(
+                            imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (isSaved) "Remove station bookmark" else "Bookmark station",
+                            tint = if (isSaved) WarmGold else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (asSong != null) {
+                                if (isCurrent) onTogglePlayPause() else onPlayTrack(asSong, stationQueue)
+                            }
+                        }
+                    ) {
+                        if (isCurrent && audioState.isBuffering) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = ForestGreen)
+                        } else {
+                            Icon(
+                                imageVector = if (isPlayingNow) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlayingNow) "Pause station" else "Play station",
+                                tint = ForestGreen
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // Live Radio Shoutouts & Song Request Desk
+        item {
+            var requestType by remember { mutableStateOf("SHOUTOUT") }
+            var requestText by remember { mutableStateOf("") }
+            val currentStationName = activeStation?.title ?: "Viki’s Radio Live"
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Studio Shoutouts & Song Requests",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Send a birthday shoutout or request a song for $currentStationName.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = requestType == "SHOUTOUT",
+                            onClick = { requestType = "SHOUTOUT" },
+                            label = { Text("Shoutout") },
+                            modifier = Modifier.testTag("radio_req_type_shoutout")
+                        )
+                        FilterChip(
+                            selected = requestType == "SONG_REQUEST",
+                            onClick = { requestType = "SONG_REQUEST" },
+                            label = { Text("Song Request") },
+                            modifier = Modifier.testTag("radio_req_type_song")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = requestText,
+                            onValueChange = { requestText = it },
+                            placeholder = {
+                                Text(if (requestType == "SONG_REQUEST") "Song title & artist…" else "Say hello to Abia & Nigeria…")
+                            },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("radio_shoutout_input")
+                        )
+                        IconButton(
+                            onClick = {
+                                if (requestText.trim().length >= 3) {
+                                    onSubmitShoutout(requestType, currentStationName, requestText.trim())
+                                    requestText = ""
+                                }
+                            },
+                            modifier = Modifier.testTag("radio_shoutout_send_button")
+                        ) {
+                            Icon(Icons.Filled.Send, contentDescription = "Send to studio", tint = ForestGreen)
+                        }
+                    }
+                    if (shoutouts.isEmpty()) {
+                        Text(
+                            text = "No live shoutouts yet. Be the first on air!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        shoutouts.take(8).forEach { item ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${item.senderName} • ${if (item.requestType == "SONG_REQUEST") "SONG" else "SHOUTOUT"}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ForestGreen,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(item.message, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (currentUserId != null && item.userId == currentUserId) {
+                                        IconButton(
+                                            onClick = { onDeleteShoutout(item.id) },
+                                            modifier = Modifier.testTag("shoutout_delete_${item.id}")
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "Delete shoutout", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
+

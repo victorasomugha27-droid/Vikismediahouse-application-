@@ -120,6 +120,16 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidDeviceToken(data, userId) {
+      return data.userId == userId &&
+        data.token is string && data.token.size() >= 10 && data.token.size() <= 512 &&
+        data.platform is string && data.platform == 'android' &&
+        (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 32)) &&
+        (!('topics' in data) || (data.topics is list && data.topics.size() <= 10)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // --- Collection Rules ---
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -305,6 +315,239 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(recordId);
       }
+
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(deviceId) &&
+          incoming().keys().hasAll(['userId', 'token', 'platform', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'token', 'platform', 'appVersion', 'topics', 'createdAt', 'updatedAt']) &&
+          isValidDeviceToken(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(deviceId) &&
+          isValidDeviceToken(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().platform == existing().platform &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['token', 'appVersion', 'topics', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(deviceId);
+      }
+
+      match /news_tips/{tipId} {
+        allow get: if isOwner(userId) && isValidId(tipId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(tipId) &&
+          incoming().keys().hasAll(['userId', 'headline', 'location', 'category', 'details', 'hasPhoto', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'headline', 'location', 'category', 'details', 'contactPhone', 'hasPhoto', 'photoFileName', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().userId == userId &&
+          incoming().headline is string && incoming().headline.size() >= 3 && incoming().headline.size() <= 160 &&
+          incoming().location is string && incoming().location.size() >= 2 && incoming().location.size() <= 100 &&
+          incoming().category is string && incoming().category.size() >= 2 && incoming().category.size() <= 60 &&
+          incoming().details is string && incoming().details.size() >= 5 && incoming().details.size() <= 2000 &&
+          (!('contactPhone' in incoming()) || (incoming().contactPhone is string && incoming().contactPhone.size() <= 32)) &&
+          incoming().hasPhoto is bool &&
+          (!('photoFileName' in incoming()) || (incoming().photoFileName is string && incoming().photoFileName.size() <= 160)) &&
+          incoming().status == 'SUBMITTED_PENDING_REVIEW' &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(tipId);
+      }
+
+      match /article_reactions/{articleId} {
+        allow get: if isOwner(userId) && isValidId(articleId);
+        allow list: if isOwner(userId);
+
+        allow create, update: if isOwner(userId) &&
+          isValidId(articleId) &&
+          incoming().keys().hasAll(['userId', 'articleId', 'reaction', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'articleId', 'reaction', 'updatedAt']) &&
+          incoming().userId == userId &&
+          incoming().articleId == articleId &&
+          incoming().reaction in ['LIKE', 'INSIGHTFUL', 'IMPORTANT', 'SUPPORT'] &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow delete: if isOwner(userId) && isValidId(articleId);
+      }
+
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(orderId) &&
+          incoming().keys().hasAll([
+            'userId', 'itemsSummary', 'itemCount', 'totalNgn',
+            'customerName', 'phone', 'deliveryAddress', 'paymentMethod',
+            'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'itemsSummary', 'itemCount', 'totalNgn',
+            'customerName', 'phone', 'deliveryAddress', 'paymentMethod',
+            'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().userId == userId &&
+          incoming().itemsSummary is string && incoming().itemsSummary.size() >= 3 && incoming().itemsSummary.size() <= 1000 &&
+          incoming().itemCount is int && incoming().itemCount >= 1 && incoming().itemCount <= 50 &&
+          incoming().totalNgn is int && incoming().totalNgn >= 0 && incoming().totalNgn <= 100000000 &&
+          incoming().customerName is string && incoming().customerName.size() >= 2 && incoming().customerName.size() <= 100 &&
+          incoming().phone is string && incoming().phone.size() >= 6 && incoming().phone.size() <= 32 &&
+          incoming().deliveryAddress is string && incoming().deliveryAddress.size() >= 4 && incoming().deliveryAddress.size() <= 300 &&
+          incoming().paymentMethod in ['PAYSTACK', 'BANK_TRANSFER', 'WHATSAPP'] &&
+          incoming().status == 'PENDING_CONFIRMATION' &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(orderId);
+      }
+    }
+
+    match /community_polls/{pollId} {
+      allow get, list: if isSignedIn() && isValidId(pollId);
+      allow create, update, delete: if false;
+
+      match /votes/{userId} {
+        allow get: if isSignedIn() && isValidId(pollId) && isValidId(userId);
+        allow list: if isSignedIn() && isValidId(pollId);
+
+        allow create, update: if isOwner(userId) &&
+          isValidId(pollId) &&
+          isValidId(userId) &&
+          incoming().keys().hasAll(['userId', 'pollId', 'optionIndex', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'pollId', 'optionIndex', 'updatedAt']) &&
+          incoming().userId == userId &&
+          incoming().pollId == pollId &&
+          incoming().optionIndex is int && incoming().optionIndex >= 0 && incoming().optionIndex <= 5 &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow delete: if isOwner(userId) && isValidId(pollId) && isValidId(userId);
+      }
+    }
+
+    match /match_predictions/{matchId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+
+      match /votes/{userId} {
+        allow get: if isSignedIn() && isValidId(matchId) && isValidId(userId);
+        allow list: if isSignedIn() && isValidId(matchId);
+
+        allow create, update: if isOwner(userId) &&
+          isValidId(matchId) &&
+          isValidId(userId) &&
+          incoming().keys().hasAll(['userId', 'matchId', 'pick', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'matchId', 'pick', 'updatedAt']) &&
+          incoming().userId == userId &&
+          incoming().matchId == matchId &&
+          incoming().pick in ['HOME', 'DRAW', 'AWAY'] &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow delete: if isOwner(userId) && isValidId(matchId) && isValidId(userId);
+      }
+    }
+
+    match /article_comments/{articleId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn() && isValidId(articleId);
+
+        allow create: if isSignedIn() &&
+          isValidId(articleId) &&
+          isValidId(commentId) &&
+          incoming().keys().hasAll(['userId', 'authorName', 'articleId', 'body', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'authorName', 'articleId', 'body', 'createdAt']) &&
+          incoming().userId == request.auth.uid &&
+          incoming().articleId == articleId &&
+          incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80 &&
+          incoming().body is string && incoming().body.size() >= 2 && incoming().body.size() <= 600 &&
+          isValidTimestamp(incoming().createdAt);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(commentId) && resource.data.userId == request.auth.uid;
+      }
+    }
+
+    match /radio_requests/{requestId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        incoming().keys().hasAll(['userId', 'senderName', 'requestType', 'stationName', 'message', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'senderName', 'requestType', 'stationName', 'message', 'createdAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().senderName is string && incoming().senderName.size() >= 1 && incoming().senderName.size() <= 80 &&
+        incoming().requestType in ['SHOUTOUT', 'SONG_REQUEST'] &&
+        incoming().stationName is string && incoming().stationName.size() >= 2 && incoming().stationName.size() <= 100 &&
+        incoming().message is string && incoming().message.size() >= 3 && incoming().message.size() <= 300 &&
+        isValidTimestamp(incoming().createdAt);
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(requestId) && resource.data.userId == request.auth.uid;
+    }
+
+    match /editorial_tips/{tipId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(tipId) &&
+        incoming().keys().hasAll([
+          'userId', 'authorName', 'headline', 'location', 'category',
+          'details', 'hasPhoto', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'authorName', 'headline', 'location', 'category',
+          'details', 'hasPhoto', 'status', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().userId == request.auth.uid &&
+        incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80 &&
+        incoming().headline is string && incoming().headline.size() >= 3 && incoming().headline.size() <= 160 &&
+        incoming().location is string && incoming().location.size() >= 2 && incoming().location.size() <= 100 &&
+        incoming().category is string && incoming().category.size() >= 2 && incoming().category.size() <= 60 &&
+        incoming().details is string && incoming().details.size() >= 5 && incoming().details.size() <= 2000 &&
+        incoming().hasPhoto is bool &&
+        incoming().status == 'PENDING' &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+        isValidId(tipId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt']) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        incoming().reviewedBy is string && incoming().reviewedBy.size() >= 1 && incoming().reviewedBy.size() <= 80 &&
+        isValidTimestamp(incoming().updatedAt);
+
+      allow delete: if isSignedIn() && isValidId(tipId) && resource.data.userId == request.auth.uid;
+    }
+
+    match /fuel_reports/{reportId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(reportId) &&
+        incoming().keys().hasAll(['userId', 'reporterName', 'city', 'stationName', 'pmsPriceNgn', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'reporterName', 'city', 'stationName', 'pmsPriceNgn', 'dieselPriceNgn', 'createdAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().reporterName is string && incoming().reporterName.size() >= 1 && incoming().reporterName.size() <= 80 &&
+        incoming().city is string && incoming().city.size() >= 2 && incoming().city.size() <= 60 &&
+        incoming().stationName is string && incoming().stationName.size() >= 2 && incoming().stationName.size() <= 100 &&
+        incoming().pmsPriceNgn is int && incoming().pmsPriceNgn >= 200 && incoming().pmsPriceNgn <= 5000 &&
+        (!('dieselPriceNgn' in incoming()) || (incoming().dieselPriceNgn is int && incoming().dieselPriceNgn >= 200 && incoming().dieselPriceNgn <= 6000)) &&
+        isValidTimestamp(incoming().createdAt);
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(reportId) && resource.data.userId == request.auth.uid;
     }
   }
 }

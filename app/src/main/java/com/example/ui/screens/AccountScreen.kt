@@ -29,15 +29,21 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LockReset
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -76,6 +82,7 @@ import com.example.data.UserProfile
 import com.example.ui.components.BrandEmblem
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.LoadingStateCard
+import com.example.ui.components.SocialMediaFollowCard
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
@@ -116,6 +123,12 @@ fun AccountScreen(
     onRemoveBookmark: (String) -> Unit,
     onUnfollow: (UserFollow) -> Unit,
     onSignOut: () -> Unit,
+    offlineSavedCount: Int = 0,
+    onOpenOfflineLibrary: () -> Unit = {},
+    onOpenPaystackCheckout: () -> Unit = {},
+    wifiOnlySync: Boolean = true,
+    onToggleWifiOnlySync: (Boolean) -> Unit = {},
+    onDeleteAccount: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -129,6 +142,8 @@ fun AccountScreen(
     var localAvatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var storageMessage by remember { mutableStateOf<String?>(null) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
+    var showPrivacySheet by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(avatarFile.absolutePath) {
         localAvatarBitmap = withContext(Dispatchers.IO) {
@@ -375,6 +390,7 @@ fun AccountScreen(
                     AlertToggleRow("Viki’s TV Live Alerts", prefTv) { prefTv = it }
                     AlertToggleRow("Radio & Music Lounge Alerts", prefRadio) { prefRadio = it }
                     AlertToggleRow("Membership & Trial Reminders", prefMember) { prefMember = it }
+                    AlertToggleRow("Wi-Fi Only Background News Sync", wifiOnlySync) { onToggleWifiOnlySync(it) }
                     Button(
                         onClick = {
                             onSaveProfileSettings(
@@ -517,6 +533,24 @@ fun AccountScreen(
                         }
 
                         Button(
+                            onClick = onOpenPaystackCheckout,
+                            enabled = !isActionLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WarmGold,
+                                contentColor = ForestGreenDeep
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("account_open_paystack_button")
+                        ) {
+                            Icon(Icons.Filled.CreditCard, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Paystack Checkout (₦2,000 / mo)")
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Button(
                             onClick = {
                                 onLogPaymentEnquiry()
                                 val emailNote = profile?.email?.let { " ($it)" }.orEmpty()
@@ -574,6 +608,56 @@ fun AccountScreen(
                         IconButton(onClick = { onUnfollow(f) }) {
                             Icon(Icons.Filled.Favorite, contentDescription = "Unfollow", tint = SportsLiveRed)
                         }
+                    }
+                }
+            }
+        }
+
+        // Offline Saved Library Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("account_offline_library_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, ForestGreen.copy(alpha = 0.35f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = ForestGreen
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudDone,
+                                contentDescription = null,
+                                tint = WarmGold,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Offline Saved Library ($offlineSavedCount)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Read cached news & watch downloaded trailers without internet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(onClick = onOpenOfflineLibrary) {
+                        Text("Open")
                     }
                 }
             }
@@ -693,22 +777,106 @@ fun AccountScreen(
             }
         }
 
+        // Official Social Media Channels
+        item {
+            SocialMediaFollowCard(
+                title = "Connect With Viki’s Media House"
+            )
+        }
+
+        // Privacy Policy & Legal
+        item {
+            OutlinedButton(
+                onClick = { showPrivacySheet = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("privacy_policy_button")
+            ) {
+                Icon(Icons.Filled.PrivacyTip, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Privacy Policy & Terms")
+            }
+        }
+
         // Sign Out
         item {
             OutlinedButton(
                 onClick = onSignOut,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag("sign_out_button")
             ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Sign Out", color = MaterialTheme.colorScheme.error)
+                Text("Sign Out")
+            }
+        }
+
+        // Delete Account & Data (Play Store Compliance)
+        item {
+            Button(
+                onClick = { showDeleteConfirmDialog = true },
+                enabled = !isActionLoading,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("delete_account_button")
+            ) {
+                Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Delete Account & Data")
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showPrivacySheet) {
+        PrivacyPolicySheet(onDismiss = { showPrivacySheet = false })
+    }
+
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.DeleteForever,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = { Text("Delete Account & Data?") },
+            text = {
+                Text(
+                    "This permanently removes your profile, saved bookmarks, followed teams, notifications, enquiries, saved AI briefings, article reactions, news tips, and offline copies. This action cannot be undone."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        onDeleteAccount()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("Delete Permanently")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

@@ -79,11 +79,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import java.io.File
 import androidx.media3.ui.PlayerView
 import com.example.data.LiveNewsRepository
+import com.example.data.LocalDataSaverEnabled
 import com.example.data.VideoSource
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.ForestGreen
@@ -105,9 +108,62 @@ fun InAppVideoPlayer(
     autoFullscreen: Boolean = false,
     onExitFullscreen: (() -> Unit)? = null
 ) {
-    var isFullscreen by remember(source) { mutableStateOf(autoFullscreen) }
+    val dataSaverEnabled = LocalDataSaverEnabled.current
+    val isOfflineLocal = source is VideoSource.DirectStream && source.url.startsWith("file://")
+    var userApprovedPlay by remember(source) { mutableStateOf(false) }
+    var isFullscreen by remember(source) { mutableStateOf(autoFullscreen && (!dataSaverEnabled || isOfflineLocal)) }
 
-    if (isFullscreen) {
+    if (dataSaverEnabled && !isOfflineLocal && !userApprovedPlay) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = ForestGreenDeep,
+            modifier = modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .testTag("data_saver_video_prompt")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = "Data Saver video paused",
+                    tint = WarmGold,
+                    modifier = Modifier.size(34.dp)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Video paused (Data Saver)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = IvoryBright,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Streaming video uses mobile data. Tap below only if you want to load it now.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Ivory.copy(alpha = 0.8f),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = { userApprovedPlay = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WarmGold,
+                        contentColor = ForestGreenDeep
+                    ),
+                    modifier = Modifier.testTag("data_saver_load_video_button")
+                ) {
+                    Text("Tap to Load Video")
+                }
+            }
+        }
+    } else if (isFullscreen) {
         FullscreenVideoDialog(
             source = source,
             onDismiss = {
@@ -168,6 +224,20 @@ fun InAppVideoPlayer(
                                     text = "LIVE",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else if (source is VideoSource.DirectStream && source.url.startsWith("file://")) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = ForestGreen,
+                                modifier = Modifier.padding(end = 8.dp)
+                            ) {
+                                Text(
+                                    text = "OFFLINE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WarmGold,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
@@ -329,7 +399,22 @@ private fun DirectStreamVideoSurface(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val safeUrl = remember(url) { url.takeIf { LiveNewsRepository.isSafeHttpUrl(it) } }
+    val safeUrl = remember(url, context) {
+        when {
+            LiveNewsRepository.isSafeHttpUrl(url) -> url
+            url.startsWith("file://") -> {
+                runCatching {
+                    val f = File(android.net.Uri.parse(url).path.orEmpty()).canonicalFile
+                    val internalRoot = context.filesDir.canonicalPath
+                    val externalRoot = context.getExternalFilesDir(null)?.canonicalPath
+                    val insideApp = f.path.startsWith(internalRoot) ||
+                        (externalRoot != null && f.path.startsWith(externalRoot))
+                    if (insideApp && f.exists() && f.length() > 0L) url else null
+                }.getOrNull()
+            }
+            else -> null
+        }
+    }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
     var isMuted by remember { mutableStateOf(false) }
@@ -347,8 +432,9 @@ private fun DirectStreamVideoSurface(
             val httpFactory = DefaultHttpDataSource.Factory()
                 .setUserAgent("VikisMediaHouseApp/4.0")
                 .setAllowCrossProtocolRedirects(true)
+            val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
             ExoPlayer.Builder(context)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+                .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
                 .build()
                 .apply {
                     volume = 0.85f

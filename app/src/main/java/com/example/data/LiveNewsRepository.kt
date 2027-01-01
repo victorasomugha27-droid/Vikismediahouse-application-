@@ -73,7 +73,7 @@ class LiveNewsRepository(
         RssSource("BBC Africa", "https://feeds.bbci.co.uk/news/world/africa/rss.xml", "Current Affairs", 40),
         RssSource("BBC World", "https://feeds.bbci.co.uk/news/world/rss.xml", "Current Affairs", 40),
         RssSource("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml", "Current Affairs", 35, "International", true),
-        RssSource("CNN World", "http://rss.cnn.com/rss/edition_world.rss", "Current Affairs", 30, "International", true),
+        RssSource("CNN World", "https://rss.cnn.com/rss/edition_world.rss", "Current Affairs", 30, "International", true),
 
         // Business
         RssSource("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "Business", 50),

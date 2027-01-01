@@ -1,8 +1,11 @@
 package com.example.data
 
 import android.content.Context
+import androidx.compose.runtime.compositionLocalOf
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -20,19 +23,115 @@ enum class AppThemeMode(val label: String) {
     }
 }
 
+val DAILY_DIGEST_TOPICS = listOf(
+    "Abia State",
+    "Nigeria",
+    "International",
+    "Politics",
+    "Economy",
+    "Business",
+    "Technology",
+    "Sports",
+    "Entertainment",
+    "Lifestyle"
+)
+
+val DEFAULT_FAVORITE_TOPICS = setOf("Abia State", "Nigeria", "Sports")
+
 /**
- * Persists user preference for Light / Dark / System theme via Jetpack DataStore.
+ * CompositionLocal letting images and video players anywhere in the app respect Data Saver mode
+ * and always prompt the user before loading heavy remote media.
+ */
+val LocalDataSaverEnabled = compositionLocalOf { false }
+
+/**
+ * Persists user preferences for theme, Data Saver mode, onboarding completion,
+ * and Daily Digest favorite topics via Jetpack DataStore.
  */
 class ThemePreferences(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val dataSaverKey = booleanPreferencesKey("data_saver_enabled")
+    private val onboardingDoneKey = booleanPreferencesKey("onboarding_completed")
+    private val favoriteTopicsKey = stringSetPreferencesKey("favorite_topics")
+    private val remindedMatchesKey = stringSetPreferencesKey("reminded_match_ids")
+    private val remindedShowsKey = stringSetPreferencesKey("reminded_show_ids")
+    private val wifiOnlySyncKey = booleanPreferencesKey("wifi_only_sync_enabled")
 
     val themeMode: Flow<AppThemeMode> = context.applicationContext.themeDataStore.data.map { prefs ->
         AppThemeMode.fromRaw(prefs[themeKey])
     }
 
+    val dataSaverEnabled: Flow<Boolean> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[dataSaverKey] ?: false
+    }
+
+    val onboardingCompleted: Flow<Boolean> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[onboardingDoneKey] ?: false
+    }
+
+    val favoriteTopics: Flow<Set<String>> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[favoriteTopicsKey]?.takeIf { it.isNotEmpty() } ?: DEFAULT_FAVORITE_TOPICS
+    }
+
+    val remindedMatchIds: Flow<Set<String>> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[remindedMatchesKey] ?: emptySet()
+    }
+
+    val remindedShowIds: Flow<Set<String>> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[remindedShowsKey] ?: emptySet()
+    }
+
+    val wifiOnlySync: Flow<Boolean> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[wifiOnlySyncKey] ?: true
+    }
+
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.applicationContext.themeDataStore.edit { prefs ->
             prefs[themeKey] = mode.name
+        }
+    }
+
+    suspend fun setDataSaverEnabled(enabled: Boolean) {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            prefs[dataSaverKey] = enabled
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            prefs[onboardingDoneKey] = completed
+        }
+    }
+
+    suspend fun setFavoriteTopics(topics: Set<String>) {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            prefs[favoriteTopicsKey] = if (topics.isEmpty()) DEFAULT_FAVORITE_TOPICS else topics
+        }
+    }
+
+    suspend fun setMatchReminded(matchId: String, reminded: Boolean) {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            val current = prefs[remindedMatchesKey] ?: emptySet()
+            prefs[remindedMatchesKey] = if (reminded) current + matchId else current - matchId
+        }
+    }
+
+    suspend fun setShowReminded(showId: String, reminded: Boolean) {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            val current = prefs[remindedShowsKey] ?: emptySet()
+            prefs[remindedShowsKey] = if (reminded) current + showId else current - showId
+        }
+    }
+
+    suspend fun setWifiOnlySync(enabled: Boolean) {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            prefs[wifiOnlySyncKey] = enabled
+        }
+    }
+
+    suspend fun clearAllLocalPrefs() {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            prefs.clear()
         }
     }
 }

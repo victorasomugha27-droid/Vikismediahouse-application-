@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
@@ -41,7 +42,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,12 +54,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.example.R
+import com.example.data.LocalDataSaverEnabled
 import com.example.data.VideoSource
 import com.example.media.AudioPlayerState
 import com.example.ui.theme.ForestGreen
@@ -74,8 +80,40 @@ fun SmartEditorialImage(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val dataSaverEnabled = LocalDataSaverEnabled.current
+    val isRemotePhoto = !isLogo && !imageUrl.isNullOrBlank() && !imageUrl.startsWith("file://")
+    var userApprovedLoad by remember(imageUrl) { mutableStateOf(false) }
 
-    if (isLogo && !imageUrl.isNullOrBlank()) {
+    if (isRemotePhoto && dataSaverEnabled && !userApprovedLoad) {
+        Box(
+            modifier = modifier
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable { userApprovedLoad = true }
+                .padding(8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudDownload,
+                    contentDescription = "Tap to load photo in Data Saver mode",
+                    tint = ForestGreen,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Data Saver • Tap to load photo",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    } else if (isLogo && !imageUrl.isNullOrBlank()) {
         Box(
             modifier = modifier
                 .background(Color.White)

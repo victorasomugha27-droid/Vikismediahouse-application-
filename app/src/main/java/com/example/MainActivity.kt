@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,16 +23,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Explore
@@ -57,9 +59,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,25 +96,37 @@ import com.example.auth.signOutUser
 import com.example.data.AppThemeMode
 import com.example.data.AudioSource
 import com.example.data.BrandCatalog
+import com.example.data.CommunityFeaturesRepository
+import com.example.data.CommunityRepository
+import com.example.data.DEFAULT_FAVORITE_TOPICS
 import com.example.data.DiscoverRepository
 import com.example.data.EditorialDeskRepository
 import com.example.data.FootballMatchCenterRepository
 import com.example.data.LiveNewsRepository
+import com.example.data.LocalDataSaverEnabled
+import com.example.data.MatchStatus
 import com.example.data.MediaExtractorRepository
 import com.example.data.MediaType
 import com.example.data.NewsSyncWorker
 import com.example.data.NewsroomClient
+import com.example.data.NewsroomFeedState
+import com.example.data.OfflineBookmarkStore
 import com.example.data.PartnerMarketplaceRepository
 import com.example.data.ReleasesRepository
+import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
 import com.example.data.SportyTvYouTubeRepository
 import com.example.data.ThemePreferences
 import com.example.data.UiState
 import com.example.data.VikisRepository
+import com.example.widget.VikisDigestWidget
 import com.example.media.AudioPlayerController
 import com.example.media.DownloadManagerService
 import com.example.media.DownloadStatus
 import com.example.media.SpotifyAuthAndClient
+import com.example.notifications.BroadcastReminderWorker
+import com.example.notifications.MatchReminderWorker
+import com.example.notifications.VikisNotificationHelper
 import com.example.ui.VikisViewModel
 import com.example.ui.components.BrandEmblem
 import com.example.ui.components.MiniAudioPlayerBar
@@ -121,21 +137,29 @@ import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AiDeskScreen
 import com.example.ui.screens.AudioHubScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CommunityHubScreen
 import com.example.ui.screens.DiscoverWatchScreen
 import com.example.ui.screens.DownloaderScreen
+import com.example.ui.screens.GlobalSearchScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LocalPulseSheet
+import com.example.ui.screens.MarketplaceCartSheet
 import com.example.ui.screens.MarketplaceScreen
 import com.example.ui.screens.MoreHubScreen
 import com.example.ui.screens.MoviesScreen
 import com.example.ui.screens.NewsroomScreen
 import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.OfflineLibraryScreen
+import com.example.ui.screens.PaystackCheckoutSheet
 import com.example.ui.screens.SportyTvScreen
 import com.example.ui.screens.VikisTvScreen
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.IvoryBright
+import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.VikisMediaTheme
 import com.example.ui.theme.WarmGold
+import com.example.utils.observeIsOnline
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -161,6 +185,9 @@ private object AppRoutes {
     const val NOTIFICATIONS = "notifications"
     const val ACCOUNT = "account"
     const val AI_DESK = "ai_desk"
+    const val SEARCH = "search"
+    const val OFFLINE_LIBRARY = "offline_library"
+    const val COMMUNITY = "community"
 }
 
 private data class TopLevelDestination(
@@ -189,6 +216,7 @@ private val railDestinations = listOf(
 )
 
 private val spotifyCallbackFlow = MutableStateFlow<android.net.Uri?>(null)
+private val pendingNotificationRouteFlow = MutableStateFlow<String?>(null)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -196,9 +224,13 @@ class MainActivity : ComponentActivity() {
         // Configure Firebase App Check with launch intent before any UI, ViewModel, or Firebase call.
         configureAppCheck(this, intent)
         enableEdgeToEdge()
+        VikisNotificationHelper.createNotificationChannels(applicationContext)
         NewsSyncWorker.schedule(applicationContext)
         intent?.data?.takeIf { it.scheme == "vikismedia" && it.host == "spotify-callback" }?.let {
             spotifyCallbackFlow.value = it
+        }
+        intent?.getStringExtra(VikisNotificationHelper.EXTRA_TARGET_ROUTE)?.takeIf { it.isNotBlank() }?.let {
+            pendingNotificationRouteFlow.value = it
         }
         val okHttp = OkHttpClient.Builder()
             .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
@@ -221,6 +253,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themePrefs = remember { ThemePreferences(applicationContext) }
             val themeMode by themePrefs.themeMode.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
+            val dataSaverEnabled by themePrefs.dataSaverEnabled.collectAsStateWithLifecycle(initialValue = false)
+            val onboardingCompleted by themePrefs.onboardingCompleted.collectAsStateWithLifecycle(initialValue = null)
+            val favoriteTopics by themePrefs.favoriteTopics.collectAsStateWithLifecycle(initialValue = DEFAULT_FAVORITE_TOPICS)
+            val remindedMatchIds by themePrefs.remindedMatchIds.collectAsStateWithLifecycle(initialValue = emptySet())
+            val remindedShowIds by themePrefs.remindedShowIds.collectAsStateWithLifecycle(initialValue = emptySet())
+            val wifiOnlySync by themePrefs.wifiOnlySync.collectAsStateWithLifecycle(initialValue = true)
+            LaunchedEffect(wifiOnlySync) {
+                NewsSyncWorker.schedule(applicationContext, wifiOnly = wifiOnlySync, replaceExisting = true)
+            }
             val useDarkTheme = when (themeMode) {
                 AppThemeMode.DARK -> true
                 AppThemeMode.LIGHT -> false
@@ -228,14 +269,43 @@ class MainActivity : ComponentActivity() {
             }
             val scope = rememberCoroutineScope()
             VikisMediaTheme(darkTheme = useDarkTheme) {
-                VikisMediaRoot(
-                    isDarkTheme = useDarkTheme,
-                    themeModeLabel = themeMode.label,
-                    onToggleTheme = {
-                        val next = if (useDarkTheme) AppThemeMode.LIGHT else AppThemeMode.DARK
-                        scope.launch { themePrefs.setThemeMode(next) }
-                    }
-                )
+                CompositionLocalProvider(LocalDataSaverEnabled provides dataSaverEnabled) {
+                    VikisMediaRoot(
+                        isDarkTheme = useDarkTheme,
+                        themeModeLabel = themeMode.label,
+                        onToggleTheme = {
+                            val next = if (useDarkTheme) AppThemeMode.LIGHT else AppThemeMode.DARK
+                            scope.launch { themePrefs.setThemeMode(next) }
+                        },
+                        dataSaverEnabled = dataSaverEnabled,
+                        onToggleDataSaver = {
+                            scope.launch { themePrefs.setDataSaverEnabled(!dataSaverEnabled) }
+                        },
+                        onboardingCompleted = onboardingCompleted,
+                        onOnboardingComplete = {
+                            scope.launch { themePrefs.setOnboardingCompleted(true) }
+                        },
+                        favoriteTopics = favoriteTopics,
+                        onSaveFavoriteTopics = { topics ->
+                            scope.launch { themePrefs.setFavoriteTopics(topics) }
+                        },
+                        remindedMatchIds = remindedMatchIds,
+                        onSetMatchReminded = { matchId, reminded ->
+                            scope.launch { themePrefs.setMatchReminded(matchId, reminded) }
+                        },
+                        remindedShowIds = remindedShowIds,
+                        onSetShowReminded = { showId, reminded ->
+                            scope.launch { themePrefs.setShowReminded(showId, reminded) }
+                        },
+                        wifiOnlySync = wifiOnlySync,
+                        onSetWifiOnlySync = { enabled ->
+                            scope.launch { themePrefs.setWifiOnlySync(enabled) }
+                        },
+                        onClearLocalPrefs = {
+                            scope.launch { themePrefs.clearAllLocalPrefs() }
+                        }
+                    )
+                }
             }
         }
     }
@@ -245,6 +315,9 @@ class MainActivity : ComponentActivity() {
         intent.data?.takeIf { it.scheme == "vikismedia" && it.host == "spotify-callback" }?.let {
             spotifyCallbackFlow.value = it
         }
+        intent.getStringExtra(VikisNotificationHelper.EXTRA_TARGET_ROUTE)?.takeIf { it.isNotBlank() }?.let {
+            pendingNotificationRouteFlow.value = it
+        }
     }
 }
 
@@ -252,7 +325,20 @@ class MainActivity : ComponentActivity() {
 private fun VikisMediaRoot(
     isDarkTheme: Boolean,
     themeModeLabel: String,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    dataSaverEnabled: Boolean,
+    onToggleDataSaver: () -> Unit,
+    onboardingCompleted: Boolean?,
+    onOnboardingComplete: () -> Unit,
+    favoriteTopics: Set<String>,
+    onSaveFavoriteTopics: (Set<String>) -> Unit,
+    remindedMatchIds: Set<String>,
+    onSetMatchReminded: (String, Boolean) -> Unit,
+    remindedShowIds: Set<String>,
+    onSetShowReminded: (String, Boolean) -> Unit,
+    wifiOnlySync: Boolean,
+    onSetWifiOnlySync: (Boolean) -> Unit,
+    onClearLocalPrefs: () -> Unit
 ) {
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
 
@@ -266,16 +352,33 @@ private fun VikisMediaRoot(
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-        )
+        if (onboardingCompleted == null) {
+            Surface(modifier = Modifier.fillMaxSize(), color = ForestGreenDeep) {}
+        } else {
+            AuthScreen(
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                showOnboarding = !onboardingCompleted,
+                onOnboardingComplete = onOnboardingComplete
+            )
+        }
     } else {
         key(user.uid) {
             AuthenticatedVikisShell(
                 user = user,
                 isDarkTheme = isDarkTheme,
                 themeModeLabel = themeModeLabel,
-                onToggleTheme = onToggleTheme
+                onToggleTheme = onToggleTheme,
+                dataSaverEnabled = dataSaverEnabled,
+                onToggleDataSaver = onToggleDataSaver,
+                favoriteTopics = favoriteTopics,
+                onSaveFavoriteTopics = onSaveFavoriteTopics,
+                remindedMatchIds = remindedMatchIds,
+                onSetMatchReminded = onSetMatchReminded,
+                remindedShowIds = remindedShowIds,
+                onSetShowReminded = onSetShowReminded,
+                wifiOnlySync = wifiOnlySync,
+                onSetWifiOnlySync = onSetWifiOnlySync,
+                onClearLocalPrefs = onClearLocalPrefs
             )
         }
     }
@@ -287,7 +390,18 @@ private fun AuthenticatedVikisShell(
     user: FirebaseUser,
     isDarkTheme: Boolean,
     themeModeLabel: String,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    dataSaverEnabled: Boolean,
+    onToggleDataSaver: () -> Unit,
+    favoriteTopics: Set<String>,
+    onSaveFavoriteTopics: (Set<String>) -> Unit,
+    remindedMatchIds: Set<String>,
+    onSetMatchReminded: (String, Boolean) -> Unit,
+    remindedShowIds: Set<String>,
+    onSetShowReminded: (String, Boolean) -> Unit,
+    wifiOnlySync: Boolean,
+    onSetWifiOnlySync: (Boolean) -> Unit,
+    onClearLocalPrefs: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -315,6 +429,9 @@ private fun AuthenticatedVikisShell(
                     downloadManagerService = DownloadManagerService(app),
                     editorialDeskRepository = EditorialDeskRepository(app),
                     sportyTvYouTubeRepository = SportyTvYouTubeRepository(),
+                    offlineBookmarkStore = OfflineBookmarkStore(app),
+                    communityRepository = CommunityRepository(db),
+                    featuresRepository = CommunityFeaturesRepository(db),
                     currentUserId = user.uid,
                     initialDisplayName = user.displayName ?: "Viki Member",
                     initialEmail = user.email,
@@ -326,6 +443,7 @@ private fun AuthenticatedVikisShell(
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val bookmarksState by viewModel.bookmarksState.collectAsStateWithLifecycle()
+    val offlineLibraryState by viewModel.offlineLibraryState.collectAsStateWithLifecycle()
     val enquiriesState by viewModel.enquiriesState.collectAsStateWithLifecycle()
     val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
     val followsState by viewModel.followsState.collectAsStateWithLifecycle()
@@ -333,6 +451,10 @@ private fun AuthenticatedVikisShell(
     val groundedSearchState by viewModel.groundedSearchState.collectAsStateWithLifecycle()
     val selectedDocument by viewModel.selectedDocument.collectAsStateWithLifecycle()
     val docAnalysisState by viewModel.docAnalysisState.collectAsStateWithLifecycle()
+    val fcmToken by viewModel.fcmToken.collectAsStateWithLifecycle()
+    val fcmSyncedTopics by viewModel.fcmSyncedTopics.collectAsStateWithLifecycle()
+    val isSyncingFcm by viewModel.isSyncingFcm.collectAsStateWithLifecycle()
+    val fcmStatusNote by viewModel.fcmStatusNote.collectAsStateWithLifecycle()
     val tableState by viewModel.tableState.collectAsStateWithLifecycle()
     val leadersState by viewModel.leadersState.collectAsStateWithLifecycle()
     val matchSummaryState by viewModel.matchSummaryState.collectAsStateWithLifecycle()
@@ -357,8 +479,68 @@ private fun AuthenticatedVikisShell(
     val sportyScheduleState by viewModel.sportyScheduleState.collectAsStateWithLifecycle()
     val partnerMarketplaceState by viewModel.partnerMarketplaceState.collectAsStateWithLifecycle()
     val liveReleasesState by viewModel.liveReleasesState.collectAsStateWithLifecycle()
+    val languageSummaries by viewModel.languageSummaries.collectAsStateWithLifecycle()
+    val summaryLoadingKey by viewModel.summaryLoadingKey.collectAsStateWithLifecycle()
+    val summaryError by viewModel.summaryError.collectAsStateWithLifecycle()
+    val newsTips by viewModel.newsTips.collectAsStateWithLifecycle()
+    val myArticleReactions by viewModel.myArticleReactions.collectAsStateWithLifecycle()
+    val pollTallies by viewModel.pollTallies.collectAsStateWithLifecycle()
+    val activeMatchPrediction by viewModel.activeMatchPrediction.collectAsStateWithLifecycle()
+    val briefingTexts by viewModel.briefingTexts.collectAsStateWithLifecycle()
+    val briefingLoadingLang by viewModel.briefingLoadingLang.collectAsStateWithLifecycle()
+    val briefingError by viewModel.briefingError.collectAsStateWithLifecycle()
+    val localPulse by viewModel.localPulse.collectAsStateWithLifecycle()
+    val selectedPulseCity by viewModel.selectedPulseCity.collectAsStateWithLifecycle()
+    val liveNgStations by viewModel.liveNgStations.collectAsStateWithLifecycle()
+    val isLoadingNgStations by viewModel.isLoadingNgStations.collectAsStateWithLifecycle()
+    val radioShoutouts by viewModel.radioShoutouts.collectAsStateWithLifecycle()
+    val editorialTipQueue by viewModel.editorialTipQueue.collectAsStateWithLifecycle()
+    val fuelReports by viewModel.fuelReports.collectAsStateWithLifecycle()
+    val orders by viewModel.orders.collectAsStateWithLifecycle()
+    val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
+    val activeArticleComments by viewModel.activeArticleComments.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isActionLoading by viewModel.isActionLoading.collectAsStateWithLifecycle()
+    var showLocalPulseSheet by remember { mutableStateOf(false) }
+    var showCartSheet by remember { mutableStateOf(false) }
+    var showPaystackSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(newsroomState, sportyScheduleState) {
+        val articles = when (val s = newsroomState) {
+            is NewsroomFeedState.Loaded -> s.articles
+            is NewsroomFeedState.Error -> s.cachedArticles
+            NewsroomFeedState.Loading -> emptyList()
+        }.filter { !it.isDemoSlot }
+        val lead = articles.firstOrNull()
+        val matches = when (val ms = sportyScheduleState) {
+            is SportyScheduleState.Loaded -> ms.matches
+            is SportyScheduleState.Error -> ms.cachedMatches
+            SportyScheduleState.Loading -> emptyList()
+        }
+        val featuredMatch = matches.firstOrNull { it.status == MatchStatus.LIVE }
+            ?: matches.firstOrNull { it.isTopGame }
+            ?: matches.firstOrNull()
+        val scoreLine = featuredMatch?.let { m ->
+            val scoreText = if (m.status == MatchStatus.UPCOMING) {
+                "vs"
+            } else {
+                "${m.homeScore}-${m.awayScore}"
+            }
+            val badge = if (m.status == MatchStatus.LIVE) "LIVE" else m.leagueName.take(12)
+            "$badge • ${m.homeAbbr.ifBlank { m.homeTeam.take(3) }} $scoreText ${m.awayAbbr.ifBlank { m.awayTeam.take(3) }}"
+        }
+        val updatedLabel = lead?.let {
+            LiveNewsRepository.formatRelativeDate(it.publishedEpochMs)
+        }
+        if (lead != null || scoreLine != null) {
+            VikisDigestWidget.updateDigest(
+                context = context,
+                headline = lead?.title,
+                updatedLabel = updatedLabel,
+                scoreLine = scoreLine
+            )
+        }
+    }
 
     val profile = (profileState as? UiState.Success)?.data
     val bookmarks = (bookmarksState as? UiState.Success)?.data.orEmpty()
@@ -374,9 +556,16 @@ private fun AuthenticatedVikisShell(
     val spotifyClient = remember(context) { SpotifyAuthAndClient(context) }
     val spotifyState by spotifyClient.state.collectAsStateWithLifecycle()
     val pendingSpotifyUri by spotifyCallbackFlow.collectAsStateWithLifecycle()
+    val pendingNotificationRoute by pendingNotificationRouteFlow.collectAsStateWithLifecycle()
+    val isOnline by remember(context) { observeIsOnline(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
 
     LaunchedEffect(spotifyClient) {
         spotifyClient.initialize()
+    }
+
+    LaunchedEffect(user.uid, profile?.id) {
+        viewModel.syncFcmState(context)
     }
 
     val audioController = remember(context, spotifyClient) {
@@ -431,6 +620,28 @@ private fun AuthenticatedVikisShell(
         }
     }
 
+    LaunchedEffect(pendingNotificationRoute) {
+        val route = pendingNotificationRoute ?: return@LaunchedEffect
+        pendingNotificationRouteFlow.value = null
+        val allowedTopLevel = setOf(AppRoutes.HOME, AppRoutes.SPORTY_TV, AppRoutes.NEWS)
+        if (route in allowedTopLevel) {
+            navigateTopLevel(route)
+        } else if (route in setOf(
+                AppRoutes.TV,
+                AppRoutes.AUDIO_RADIO,
+                AppRoutes.AUDIO_MUSIC,
+                AppRoutes.NOTIFICATIONS,
+                AppRoutes.ACCOUNT,
+                AppRoutes.AI_DESK,
+                AppRoutes.SEARCH,
+                AppRoutes.OFFLINE_LIBRARY,
+                AppRoutes.COMMUNITY
+            )
+        ) {
+            navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+
     val isSecondaryScreen = currentRoute in setOf(
         AppRoutes.TV,
         AppRoutes.MOVIES,
@@ -444,7 +655,10 @@ private fun AuthenticatedVikisShell(
         AppRoutes.AUDIO_RADIO,
         AppRoutes.MORE,
         AppRoutes.DOWNLOADS_LIBRARY,
-        AppRoutes.AI_DESK
+        AppRoutes.AI_DESK,
+        AppRoutes.SEARCH,
+        AppRoutes.OFFLINE_LIBRARY,
+        AppRoutes.COMMUNITY
     )
 
     val topBarTitle = when (currentRoute) {
@@ -453,6 +667,9 @@ private fun AuthenticatedVikisShell(
         AppRoutes.DOWNLOADER -> "Media Downloader"
         AppRoutes.DOWNLOADS_LIBRARY -> "In-App Downloads"
         AppRoutes.AI_DESK -> "AI Research & Docs"
+        AppRoutes.SEARCH -> "Search Hub"
+        AppRoutes.OFFLINE_LIBRARY -> "Offline Library"
+        AppRoutes.COMMUNITY -> "Polls & News Tips"
         AppRoutes.TV -> "Viki’s TV"
         AppRoutes.SPORTY_TV -> "Football & Sports"
         AppRoutes.NEWS -> "News Hub"
@@ -511,22 +728,22 @@ private fun AuthenticatedVikisShell(
                     },
                     actions = {
                         IconButton(
-                            onClick = { navController.navigate(AppRoutes.AI_DESK) },
+                            onClick = { navController.navigate(AppRoutes.SEARCH) { launchSingleTop = true } },
+                            modifier = Modifier.testTag("top_bar_search")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = "Search news, movies and music",
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { navController.navigate(AppRoutes.AI_DESK) { launchSingleTop = true } },
                             modifier = Modifier.testTag("top_bar_ai_desk")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.AutoAwesome,
                                 contentDescription = "Open AI Search & Document Analyzer",
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onToggleTheme,
-                            modifier = Modifier.testTag("top_bar_theme_toggle")
-                        ) {
-                            Icon(
-                                imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                                contentDescription = if (isDarkTheme) "Switch to light mode" else "Switch to dark mode",
                                 modifier = Modifier.size(21.dp)
                             )
                         }
@@ -655,11 +872,58 @@ private fun AuthenticatedVikisShell(
                         }
                     }
 
-                    Box(
+                    Column(
                         modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.TopCenter
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        NavHost(
+                        if (!isOnline && currentRoute != AppRoutes.OFFLINE_LIBRARY) {
+                            Surface(
+                                color = StatusAmber.copy(alpha = 0.16f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("global_offline_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CloudOff,
+                                            contentDescription = "Offline",
+                                            tint = StatusAmber,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "You’re offline. Showing cached & saved items.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { navController.navigate(AppRoutes.OFFLINE_LIBRARY) { launchSingleTop = true } }
+                                    ) {
+                                        Text(
+                                            text = "Offline Library",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ForestGreen
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            NavHost(
                             navController = navController,
                             startDestination = AppRoutes.HOME,
                             modifier = Modifier.widthIn(max = 1120.dp)
@@ -685,7 +949,69 @@ private fun AuthenticatedVikisShell(
                                     onNavigateRadioAds = { navController.navigate(AppRoutes.RADIO_ADS) },
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                                     onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) },
-                                    onNavigateAiDesk = { navController.navigate(AppRoutes.AI_DESK) }
+                                    onNavigateAiDesk = { navController.navigate(AppRoutes.AI_DESK) },
+                                    onNavigateSearch = { navController.navigate(AppRoutes.SEARCH) },
+                                    onNavigateOfflineLibrary = { navController.navigate(AppRoutes.OFFLINE_LIBRARY) },
+                                    onNavigateCommunity = { navController.navigate(AppRoutes.COMMUNITY) },
+                                    favoriteTopics = favoriteTopics,
+                                    onSaveFavoriteTopics = onSaveFavoriteTopics,
+                                    briefingTexts = briefingTexts,
+                                    briefingLoadingLang = briefingLoadingLang,
+                                    briefingError = briefingError,
+                                    onGenerateMorningBriefing = { headlines, topics, lang ->
+                                        viewModel.generateMorningBriefing(headlines, topics, lang)
+                                    },
+                                    localPulse = localPulse,
+                                    onOpenLocalPulse = { showLocalPulseSheet = true }
+                                )
+                            }
+                            composable(AppRoutes.COMMUNITY) {
+                                CommunityHubScreen(
+                                    pollTallies = pollTallies,
+                                    newsTips = newsTips,
+                                    isActionLoading = isActionLoading,
+                                    onVotePoll = { pollId, optionIndex ->
+                                        viewModel.voteOnPoll(pollId, optionIndex)
+                                    },
+                                    onSubmitNewsTip = { headline, location, category, details, phone, photoName, done ->
+                                        viewModel.submitNewsTip(headline, location, category, details, phone, photoName, done)
+                                    },
+                                    onDeleteNewsTip = { tipId -> viewModel.deleteNewsTip(tipId) },
+                                    editorialQueue = editorialTipQueue,
+                                    onUpdateQueueStatus = { tipId, status -> viewModel.updateEditorialTipStatus(tipId, status) }
+                                )
+                            }
+                            composable(AppRoutes.OFFLINE_LIBRARY) {
+                                OfflineLibraryScreen(
+                                    offlineState = offlineLibraryState,
+                                    onRemoveArticle = { viewModel.removeOfflineArticle(it) },
+                                    onRemoveMovie = { viewModel.removeOfflineMovie(it) },
+                                    onRetryMovie = { viewModel.retryOfflineMovie(it) },
+                                    onClearAll = { viewModel.clearAllOfflineBookmarks() },
+                                    wifiOnlySync = wifiOnlySync,
+                                    onToggleWifiOnlySync = onSetWifiOnlySync
+                                )
+                            }
+                            composable(AppRoutes.SEARCH) {
+                                GlobalSearchScreen(
+                                    newsroomState = newsroomState,
+                                    liveFilms = liveReleasesState.films,
+                                    liveSongs = liveReleasesState.songs,
+                                    bookmarks = bookmarks,
+                                    audioState = audioState,
+                                    onPlayTrack = { track, queue -> audioController.playTrack(track, queue) },
+                                    onToggleBookmark = { id, type, title, sub, saved ->
+                                        viewModel.toggleBookmark(id, type, title, sub, saved)
+                                    },
+                                    onToggleArticleOffline = { article, saved ->
+                                        viewModel.toggleArticleBookmarkOffline(article, saved)
+                                    },
+                                    onToggleMovieOffline = { item, saved ->
+                                        viewModel.toggleMovieBookmarkOffline(item, saved)
+                                    },
+                                    onToggleFilmOffline = { film, saved ->
+                                        viewModel.toggleFilmBookmarkOffline(film, saved)
+                                    }
                                 )
                             }
                             composable(AppRoutes.AI_DESK) {
@@ -790,6 +1116,36 @@ private fun AuthenticatedVikisShell(
                                     onDismissClubProfile = { viewModel.clearClubProfile() },
                                     onToggleFollow = { id, type, sport, name, sub, logo, currentlyFollowed ->
                                         viewModel.toggleFollow(id, type, sport, name, sub, logo, currentlyFollowed)
+                                    },
+                                    remindedMatchIds = remindedMatchIds,
+                                    onToggleMatchReminder = { match ->
+                                        val already = remindedMatchIds.contains(match.id)
+                                        if (already) {
+                                            MatchReminderWorker.cancel(context, match.id)
+                                            onSetMatchReminded(match.id, false)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Kickoff reminder removed.")
+                                            }
+                                        } else {
+                                            MatchReminderWorker.schedule(
+                                                context = context,
+                                                matchId = match.id,
+                                                homeTeam = match.homeTeam,
+                                                awayTeam = match.awayTeam,
+                                                leagueName = match.leagueName,
+                                                kickoffUtcMs = match.kickoffUtcMs
+                                            )
+                                            onSetMatchReminded(match.id, true)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Reminder set for 15 min before ${match.homeAbbr} vs ${match.awayAbbr}.")
+                                            }
+                                        }
+                                    },
+                                    matchPrediction = activeMatchPrediction,
+                                    onLoadMatchPrediction = { viewModel.loadMatchPrediction(it) },
+                                    onDismissMatchPrediction = { viewModel.clearMatchPrediction() },
+                                    onSubmitMatchPrediction = { matchId, pick ->
+                                        viewModel.submitMatchPrediction(matchId, pick)
                                     }
                                 )
                             }
@@ -865,7 +1221,34 @@ private fun AuthenticatedVikisShell(
                                     },
                                     liveSongs = liveReleasesState.songs,
                                     isRefreshingReleases = liveReleasesState.isRefreshing,
-                                    onRefreshReleases = { viewModel.refreshReleases() }
+                                    onRefreshReleases = { viewModel.refreshReleases() },
+                                    onSetSleepTimer = { audioController.setSleepTimer(it) },
+                                    liveNgStations = liveNgStations,
+                                    isLoadingNgStations = isLoadingNgStations,
+                                    onRefreshNgStations = { viewModel.refreshNgRadioStations() },
+                                    remindedShowIds = remindedShowIds,
+                                    onToggleShowReminder = { show ->
+                                        val already = remindedShowIds.contains(show.id)
+                                        if (already) {
+                                            BroadcastReminderWorker.cancel(context, show.id)
+                                            onSetShowReminded(show.id, false)
+                                            scope.launch { snackbarHostState.showSnackbar("Show reminder removed.") }
+                                        } else {
+                                            BroadcastReminderWorker.schedule(
+                                                context = context,
+                                                showId = show.id,
+                                                showTitle = show.title,
+                                                stationName = show.station,
+                                                startEpochMs = show.nextStartEpochMs()
+                                            )
+                                            onSetShowReminded(show.id, true)
+                                            scope.launch { snackbarHostState.showSnackbar("Alert set 10 min before ${show.title}.") }
+                                        }
+                                    },
+                                    radioShoutouts = radioShoutouts,
+                                    currentUserId = user.uid,
+                                    onSubmitShoutout = { type, station, msg -> viewModel.submitRadioShoutout(type, station, msg) },
+                                    onDeleteShoutout = { viewModel.deleteRadioShoutout(it) }
                                 )
                             }
                             composable(AppRoutes.AUDIO_RADIO) {
@@ -896,7 +1279,34 @@ private fun AuthenticatedVikisShell(
                                     },
                                     onToggleBookmark = { item, saved ->
                                         viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
-                                    }
+                                    },
+                                    onSetSleepTimer = { audioController.setSleepTimer(it) },
+                                    liveNgStations = liveNgStations,
+                                    isLoadingNgStations = isLoadingNgStations,
+                                    onRefreshNgStations = { viewModel.refreshNgRadioStations() },
+                                    remindedShowIds = remindedShowIds,
+                                    onToggleShowReminder = { show ->
+                                        val already = remindedShowIds.contains(show.id)
+                                        if (already) {
+                                            BroadcastReminderWorker.cancel(context, show.id)
+                                            onSetShowReminded(show.id, false)
+                                            scope.launch { snackbarHostState.showSnackbar("Show reminder removed.") }
+                                        } else {
+                                            BroadcastReminderWorker.schedule(
+                                                context = context,
+                                                showId = show.id,
+                                                showTitle = show.title,
+                                                stationName = show.station,
+                                                startEpochMs = show.nextStartEpochMs()
+                                            )
+                                            onSetShowReminded(show.id, true)
+                                            scope.launch { snackbarHostState.showSnackbar("Alert set 10 min before ${show.title}.") }
+                                        }
+                                    },
+                                    radioShoutouts = radioShoutouts,
+                                    currentUserId = user.uid,
+                                    onSubmitShoutout = { type, station, msg -> viewModel.submitRadioShoutout(type, station, msg) },
+                                    onDeleteShoutout = { viewModel.deleteRadioShoutout(it) }
                                 )
                             }
                             composable(AppRoutes.NEWS) {
@@ -907,25 +1317,43 @@ private fun AuthenticatedVikisShell(
                                     onPublishRewrite = { viewModel.publishEditorialRewrite(it) },
                                     onRefresh = { viewModel.refreshNewsroom() },
                                     onToggleArticleBookmark = { article, saved ->
-                                        viewModel.toggleBookmark(
-                                            mediaId = article.id,
-                                            mediaType = MediaType.NEWS,
-                                            title = article.title,
-                                            subtitle = article.summary.ifBlank { article.category },
-                                            currentlySaved = saved
-                                        )
-                                    }
+                                        viewModel.toggleArticleBookmarkOffline(article, saved)
+                                    },
+                                    offlineArticleIds = offlineLibraryState.articleIds,
+                                    onOpenOfflineLibrary = { navController.navigate(AppRoutes.OFFLINE_LIBRARY) },
+                                    languageSummaries = languageSummaries,
+                                    summaryLoadingKey = summaryLoadingKey,
+                                    summaryError = summaryError,
+                                    onRequestLanguageSummary = { article, lang ->
+                                        viewModel.generateArticleSummary(article, lang)
+                                    },
+                                    myArticleReactions = myArticleReactions,
+                                    onToggleReaction = { articleId, reaction ->
+                                        viewModel.toggleArticleReaction(articleId, reaction)
+                                    },
+                                    onOpenCommunity = { navController.navigate(AppRoutes.COMMUNITY) },
+                                    articleComments = activeArticleComments,
+                                    currentUserId = user.uid,
+                                    onLoadArticleComments = { viewModel.loadArticleComments(it) },
+                                    onClearArticleComments = { viewModel.clearArticleComments() },
+                                    onPostArticleComment = { articleId, body -> viewModel.postArticleComment(articleId, body) },
+                                    onDeleteArticleComment = { articleId, commentId -> viewModel.deleteArticleComment(articleId, commentId) }
                                 )
                             }
                             composable(AppRoutes.MOVIES) {
                                 MoviesScreen(
                                     bookmarks = bookmarks,
                                     onToggleBookmark = { item, saved ->
-                                        viewModel.toggleBookmark(item.id, item.type, item.title, item.subtitle, saved)
+                                        viewModel.toggleMovieBookmarkOffline(item, saved)
                                     },
                                     liveFilms = liveReleasesState.films,
                                     isRefreshingReleases = liveReleasesState.isRefreshing,
-                                    onRefreshReleases = { viewModel.refreshReleases() }
+                                    onRefreshReleases = { viewModel.refreshReleases() },
+                                    offlineMovies = offlineLibraryState.movies,
+                                    onToggleFilmBookmark = { film, saved ->
+                                        viewModel.toggleFilmBookmarkOffline(film, saved)
+                                    },
+                                    onOpenOfflineLibrary = { navController.navigate(AppRoutes.OFFLINE_LIBRARY) }
                                 )
                             }
                             val renderCommerceHub: @Composable (Int) -> Unit = { startTab ->
@@ -956,7 +1384,10 @@ private fun AuthenticatedVikisShell(
                                     },
                                     onSubmitEnquiry = { cat, title, details, phone, done ->
                                         viewModel.submitEnquiry(cat, title, details, phone, done)
-                                    }
+                                    },
+                                    cartCount = cartItems.sumOf { it.quantity },
+                                    onAddToCart = { product, size -> viewModel.addToCart(product, size) },
+                                    onOpenCart = { showCartSheet = true }
                                 )
                             }
                             composable(AppRoutes.MARKETPLACE) { renderCommerceHub(0) }
@@ -971,9 +1402,14 @@ private fun AuthenticatedVikisShell(
                                     onLoadLatestDigest = { viewModel.loadLatestDigest() },
                                     onToggleRead = { id, read -> viewModel.toggleNotificationRead(id, read) },
                                     onDeleteNotification = { id -> viewModel.deleteNotification(id) },
-                                    onUpdatePreferences = { tv, news, radio, mem ->
-                                        viewModel.updatePreferences(tv, news, radio, mem)
-                                    }
+                                    onUpdatePreferences = { tv, news, radio, mem, sports ->
+                                        viewModel.updatePreferences(tv, news, radio, mem, sports, context)
+                                    },
+                                    fcmToken = fcmToken,
+                                    fcmSyncedTopics = fcmSyncedTopics,
+                                    isSyncingFcm = isSyncingFcm,
+                                    fcmStatusNote = fcmStatusNote,
+                                    onRefreshFcmToken = { viewModel.syncFcmState(context, forceRefreshToken = true) }
                                 )
                             }
                             composable(AppRoutes.ACCOUNT) {
@@ -1018,6 +1454,24 @@ private fun AuthenticatedVikisShell(
                                     },
                                     onSignOut = {
                                         signOutUser(credentialManager, scope)
+                                    },
+                                    offlineSavedCount = offlineLibraryState.totalCount,
+                                    onOpenOfflineLibrary = { navController.navigate(AppRoutes.OFFLINE_LIBRARY) },
+                                    onOpenPaystackCheckout = { showPaystackSheet = true },
+                                    wifiOnlySync = wifiOnlySync,
+                                    onToggleWifiOnlySync = onSetWifiOnlySync,
+                                    onDeleteAccount = {
+                                        viewModel.deleteAccount(
+                                            onComplete = {
+                                                onClearLocalPrefs()
+                                                signOutUser(credentialManager, scope)
+                                            },
+                                            onReauthRequired = { msg ->
+                                                onClearLocalPrefs()
+                                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                signOutUser(credentialManager, scope)
+                                            }
+                                        )
                                     }
                                 )
                             }
@@ -1038,13 +1492,67 @@ private fun AuthenticatedVikisShell(
                                     onNavigateNotifications = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                                     onNavigateAccount = { navController.navigate(AppRoutes.ACCOUNT) },
                                     onNavigateRadio = { navController.navigate(AppRoutes.AUDIO_RADIO) },
-                                    onNavigateAiDesk = { navController.navigate(AppRoutes.AI_DESK) }
+                                    onNavigateAiDesk = { navController.navigate(AppRoutes.AI_DESK) },
+                                    onNavigateSearch = { navController.navigate(AppRoutes.SEARCH) },
+                                    offlineSavedCount = offlineLibraryState.totalCount,
+                                    onNavigateOfflineLibrary = { navController.navigate(AppRoutes.OFFLINE_LIBRARY) },
+                                    dataSaverEnabled = dataSaverEnabled,
+                                    onToggleDataSaver = onToggleDataSaver,
+                                    onNavigateCommunity = { navController.navigate(AppRoutes.COMMUNITY) }
                                 )
                             }
+                        }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showLocalPulseSheet) {
+        LocalPulseSheet(
+            snapshot = localPulse,
+            selectedCity = selectedPulseCity,
+            fuelReports = fuelReports,
+            currentUserId = user.uid,
+            isSignedIn = true,
+            onSelectCity = { viewModel.selectPulseCity(it) },
+            onRefresh = { viewModel.refreshLocalPulse() },
+            onSubmitFuelReport = { city, station, pms, diesel ->
+                viewModel.submitFuelReport(city, station, pms, diesel)
+            },
+            onDeleteFuelReport = { viewModel.deleteFuelReport(it) },
+            onRequireSignIn = {},
+            onDismiss = { showLocalPulseSheet = false }
+        )
+    }
+
+    if (showCartSheet) {
+        MarketplaceCartSheet(
+            cartItems = cartItems,
+            orders = orders,
+            defaultCustomerName = profile?.displayName ?: user.displayName.orEmpty(),
+            isSignedIn = true,
+            onUpdateQty = { key, delta -> viewModel.updateCartQty(key, delta) },
+            onRemoveItem = { viewModel.removeFromCart(it) },
+            onPlaceOrder = { name, phone, address, method ->
+                viewModel.placeCartOrder(name, phone, address, method)
+            },
+            onDeleteOrder = { viewModel.deleteOrder(it) },
+            onRequireSignIn = {},
+            onDismiss = { showCartSheet = false }
+        )
+    }
+
+    if (showPaystackSheet) {
+        PaystackCheckoutSheet(
+            defaultEmail = profile?.email ?: user.email.orEmpty(),
+            isSignedIn = true,
+            isTrialActive = profile?.trialStartedAt != null,
+            onStartFreeTrial = { viewModel.activateFreeTrial() },
+            onLogEnquiry = { note, phone -> viewModel.logPaymentEnquiry(note, phone) },
+            onRequireSignIn = {},
+            onDismiss = { showPaystackSheet = false }
+        )
     }
 }

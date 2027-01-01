@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Stadium
@@ -68,6 +70,8 @@ import com.example.data.ClubProfileState
 import com.example.data.FollowTargetType
 import com.example.data.LineupPlayer
 import com.example.data.MatchDetailSummary
+import com.example.data.MatchPick
+import com.example.data.MatchPredictionTally
 import com.example.data.MatchStatus
 import com.example.data.RecentMeetingRow
 import com.example.data.SportKind
@@ -100,12 +104,18 @@ fun RichMatchDetailSheet(
     onToggleFollow: (String, FollowTargetType, SportKind, String, String, String?, Boolean) -> Unit,
     onOpenClubProfile: (teamId: String, teamName: String, logoUrl: String?) -> Unit,
     onWatchFullscreen: (VideoSource) -> Unit,
+    isReminded: Boolean = false,
+    onToggleReminder: () -> Unit = {},
+    matchPrediction: MatchPredictionTally? = null,
+    onSubmitPrediction: (MatchPick) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var innerTab by remember(match.id) { mutableIntStateOf(0) }
     val innerTabs = listOf("Commentary", "Lineups", "Stats", "H2H & Form", "Report")
 
     val videoSource: VideoSource? = remember(match, summary?.videoStreamUrl, summary?.youtubeHighlightId) {
+        val summaryStreamUrl = summary?.videoStreamUrl?.takeIf { it.isNotBlank() }
+        val summaryYoutubeId = summary?.youtubeHighlightId?.takeIf { it.isNotBlank() }
         when {
             !match.streamUrl.isNullOrBlank() -> VideoSource.DirectStream(
                 url = match.streamUrl,
@@ -113,8 +123,8 @@ fun RichMatchDetailSheet(
                 subtitle = "${match.leagueName} • ${match.statusDetail}",
                 isLive = match.status == MatchStatus.LIVE
             )
-            !summary?.videoStreamUrl.isNullOrBlank() -> VideoSource.DirectStream(
-                url = summary!!.videoStreamUrl!!,
+            summaryStreamUrl != null -> VideoSource.DirectStream(
+                url = summaryStreamUrl,
                 title = "${match.homeTeam} vs ${match.awayTeam}",
                 subtitle = "Official Match Highlights",
                 isLive = false
@@ -125,8 +135,8 @@ fun RichMatchDetailSheet(
                 subtitle = match.leagueName,
                 isLive = match.status == MatchStatus.LIVE
             )
-            !summary?.youtubeHighlightId.isNullOrBlank() -> VideoSource.YouTube(
-                videoId = summary!!.youtubeHighlightId!!,
+            summaryYoutubeId != null && summary != null -> VideoSource.YouTube(
+                videoId = summaryYoutubeId,
                 title = summary.youtubeHighlightTitle.ifBlank { "${match.homeTeam} vs ${match.awayTeam} Highlights" },
                 subtitle = buildString {
                     if (summary.youtubeHighlightChannel.isNotBlank()) append(summary.youtubeHighlightChannel).append(" • ")
@@ -275,6 +285,114 @@ fun RichMatchDetailSheet(
                     Icon(if (isLeagueFollowed) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("League", maxLines = 1)
+                }
+            }
+
+            // Kickoff Reminder (Upcoming fixtures)
+            if (match.status == MatchStatus.UPCOMING) {
+                OutlinedButton(
+                    onClick = onToggleReminder,
+                    border = BorderStroke(1.dp, if (isReminded) WarmGold else SportsArenaNavy.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isReminded) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                        contentDescription = null,
+                        tint = if (isReminded) WarmGold else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isReminded) "Kickoff Reminder Set (15 min before)" else "Remind Me Before Kickoff"
+                    )
+                }
+            }
+
+            // Community Match Prediction Bar (Home / Draw / Away)
+            if (match.status != MatchStatus.FINISHED) {
+                val options = if (match.sport == SportKind.BASKETBALL) {
+                    listOf(MatchPick.HOME, MatchPick.AWAY)
+                } else {
+                    listOf(MatchPick.HOME, MatchPick.DRAW, MatchPick.AWAY)
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Who wins?",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${matchPrediction?.totalVotes ?: 0} predictions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            options.forEach { pick ->
+                                val isMine = matchPrediction?.myPick == pick
+                                val pct = matchPrediction?.percentFor(pick) ?: 0
+                                val label = when (pick) {
+                                    MatchPick.HOME -> match.homeAbbr.ifBlank { "Home" }
+                                    MatchPick.DRAW -> "Draw"
+                                    MatchPick.AWAY -> match.awayAbbr.ifBlank { "Away" }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isMine) SportsArenaNavy else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        width = if (isMine) 1.5.dp else 1.dp,
+                                        color = if (isMine) WarmGold else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSubmitPrediction(pick) }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isMine) WarmGold else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                        if ((matchPrediction?.totalVotes ?: 0) > 0) {
+                                            Text(
+                                                text = "$pct%",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isMine) IvoryBright else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

@@ -5,20 +5,32 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.ai.DocAnalysisMode
 import com.example.ai.DocAnalysisResult
 import com.example.ai.GroundedSearchResult
 import com.example.ai.LoadedDocument
+import com.example.ai.NewsSummaryLanguage
 import com.example.ai.OfficeDocExtractor
 import com.example.ai.VikisAiRepository
 import com.example.data.AiRecord
+import com.example.notifications.FcmManager
+import com.example.data.ArticleComment
+import com.example.data.ArticleReaction
+import com.example.data.CartItem
 import com.example.data.ClubProfileState
+import com.example.data.CommunityFeaturesRepository
+import com.example.data.CommunityPollsCatalog
+import com.example.data.CommunityRepository
 import com.example.data.CompetitionInfo
 import com.example.data.DiscoverRepository
 import com.example.data.EditorialDeskRepository
 import com.example.data.EditorialRewriteItem
+import com.example.data.EditorialTipQueueItem
 import com.example.data.EnquiryCategory
 import com.example.data.ExtractionUiState
+import com.example.data.FuelPriceReport
+import com.example.data.FilmReleaseItem
 import com.example.data.FollowTargetType
 import com.example.data.FootballMatchCenterRepository
 import com.example.data.LeagueLeadersState
@@ -26,15 +38,29 @@ import com.example.data.LeagueTableState
 import com.example.data.LeagueTeamSummary
 import com.example.data.LiveNewsRepository
 import com.example.data.LiveReleasesState
+import com.example.data.LocalCity
+import com.example.data.LocalPulseCatalog
+import com.example.data.LocalPulseRepository
+import com.example.data.LocalPulseSnapshot
 import com.example.data.MatchDetailSummary
+import com.example.data.MatchPick
+import com.example.data.MatchPredictionTally
 import com.example.data.MatchStatus
 import com.example.data.MediaBookmark
+import com.example.data.MediaChannelItem
 import com.example.data.MediaExtractorRepository
 import com.example.data.MediaType
+import com.example.data.NewsTipRecord
+import com.example.data.NewsroomArticle
 import com.example.data.NewsroomClient
 import com.example.data.NewsroomFeedState
+import com.example.data.OfflineBookmarkStore
+import com.example.data.OfflineLibraryState
+import com.example.data.OrderRecord
 import com.example.data.PartnerMarketplaceRepository
 import com.example.data.PartnerMarketplaceState
+import com.example.data.PollVoteTally
+import com.example.data.RadioShoutout
 import com.example.data.ReleasesRepository
 import com.example.data.ServiceEnquiry
 import com.example.data.SportKind
@@ -54,18 +80,25 @@ import com.example.media.DownloadManagerService
 import com.example.ui.screens.DiscoverUiState
 import com.example.ui.screens.DocAnalysisUiState
 import com.example.ui.screens.GroundedSearchUiState
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 class VikisViewModel(
     private val repository: VikisRepository,
@@ -81,11 +114,100 @@ class VikisViewModel(
     private val editorialDeskRepository: EditorialDeskRepository,
     private val sportyTvYouTubeRepository: SportyTvYouTubeRepository,
     private val aiRepository: VikisAiRepository = VikisAiRepository(),
+    private val offlineBookmarkStore: OfflineBookmarkStore? = null,
+    private val communityRepository: CommunityRepository? = null,
+    private val featuresRepository: CommunityFeaturesRepository? = null,
+    private val localPulseRepository: LocalPulseRepository = LocalPulseRepository(),
     val currentUserId: String,
     initialDisplayName: String,
     initialEmail: String?,
     initialPhotoUrl: String?
 ) : ViewModel() {
+
+    private val _selectedPulseCity = MutableStateFlow(LocalPulseCatalog.cities.first())
+    val selectedPulseCity: StateFlow<LocalCity> = _selectedPulseCity.asStateFlow()
+
+    private val _localPulse = MutableStateFlow(LocalPulseSnapshot(isLoading = true))
+    val localPulse: StateFlow<LocalPulseSnapshot> = _localPulse.asStateFlow()
+
+    private val _liveNgStations = MutableStateFlow<List<MediaChannelItem>>(emptyList())
+    val liveNgStations: StateFlow<List<MediaChannelItem>> = _liveNgStations.asStateFlow()
+
+    private val _isLoadingNgStations = MutableStateFlow(false)
+    val isLoadingNgStations: StateFlow<Boolean> = _isLoadingNgStations.asStateFlow()
+
+    private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
+    val cartItems: StateFlow<List<CartItem>> = _cartItems.asStateFlow()
+
+    private val _activeArticleComments = MutableStateFlow<List<ArticleComment>>(emptyList())
+    val activeArticleComments: StateFlow<List<ArticleComment>> = _activeArticleComments.asStateFlow()
+    private var articleCommentsJob: Job? = null
+
+    val radioShoutouts: StateFlow<List<RadioShoutout>> =
+        (featuresRepository?.observeRadioShoutouts() ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val editorialTipQueue: StateFlow<List<EditorialTipQueueItem>> =
+        (featuresRepository?.observeEditorialTipQueue() ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val fuelReports: StateFlow<List<FuelPriceReport>> =
+        (featuresRepository?.observeFuelReports() ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val orders: StateFlow<List<OrderRecord>> =
+        (featuresRepository?.observeOrders(currentUserId) ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val offlineLibraryState: StateFlow<OfflineLibraryState> =
+        offlineBookmarkStore?.state ?: MutableStateFlow(OfflineLibraryState()).asStateFlow()
+
+    val newsTips: StateFlow<List<NewsTipRecord>> =
+        (communityRepository?.observeNewsTips(currentUserId) ?: flowOf(emptyList()))
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyList()
+            )
+
+    val myArticleReactions: StateFlow<Map<String, ArticleReaction>> =
+        (communityRepository?.observeMyArticleReactions(currentUserId) ?: flowOf(emptyMap()))
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyMap()
+            )
+
+    val pollTallies: StateFlow<Map<String, PollVoteTally>> = run {
+        val repo = communityRepository
+        if (repo == null) {
+            MutableStateFlow(emptyMap<String, PollVoteTally>()).asStateFlow()
+        } else {
+            val flows = CommunityPollsCatalog.activePolls.map { poll ->
+                repo.observePollTally(poll.id)
+            }
+            combine(flows) { tallies ->
+                tallies.associateBy { it.pollId }
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyMap()
+            )
+        }
+    }
+
+    private val _activeMatchPrediction = MutableStateFlow<MatchPredictionTally?>(null)
+    val activeMatchPrediction: StateFlow<MatchPredictionTally?> = _activeMatchPrediction.asStateFlow()
+    private var matchPredictionJob: Job? = null
+
+    private val _briefingTexts = MutableStateFlow<Map<NewsSummaryLanguage, String>>(emptyMap())
+    val briefingTexts: StateFlow<Map<NewsSummaryLanguage, String>> = _briefingTexts.asStateFlow()
+
+    private val _briefingLoadingLang = MutableStateFlow<NewsSummaryLanguage?>(null)
+    val briefingLoadingLang: StateFlow<NewsSummaryLanguage?> = _briefingLoadingLang.asStateFlow()
+
+    private val _briefingError = MutableStateFlow<String?>(null)
+    val briefingError: StateFlow<String?> = _briefingError.asStateFlow()
 
     val profileState: StateFlow<UiState<UserProfile?>> = repository.observeProfile(currentUserId)
         .map<UserProfile?, UiState<UserProfile?>> { UiState.Success(it) }
@@ -149,6 +271,27 @@ class VikisViewModel(
 
     private val _docAnalysisState = MutableStateFlow<DocAnalysisUiState>(DocAnalysisUiState.Idle)
     val docAnalysisState: StateFlow<DocAnalysisUiState> = _docAnalysisState.asStateFlow()
+
+    private val _languageSummaries = MutableStateFlow<Map<String, String>>(emptyMap())
+    val languageSummaries: StateFlow<Map<String, String>> = _languageSummaries.asStateFlow()
+
+    private val _summaryLoadingKey = MutableStateFlow<String?>(null)
+    val summaryLoadingKey: StateFlow<String?> = _summaryLoadingKey.asStateFlow()
+
+    private val _summaryError = MutableStateFlow<String?>(null)
+    val summaryError: StateFlow<String?> = _summaryError.asStateFlow()
+
+    private val _fcmToken = MutableStateFlow<String?>(null)
+    val fcmToken: StateFlow<String?> = _fcmToken.asStateFlow()
+
+    private val _fcmSyncedTopics = MutableStateFlow<List<String>>(emptyList())
+    val fcmSyncedTopics: StateFlow<List<String>> = _fcmSyncedTopics.asStateFlow()
+
+    private val _isSyncingFcm = MutableStateFlow(false)
+    val isSyncingFcm: StateFlow<Boolean> = _isSyncingFcm.asStateFlow()
+
+    private val _fcmStatusNote = MutableStateFlow<String?>(null)
+    val fcmStatusNote: StateFlow<String?> = _fcmStatusNote.asStateFlow()
 
     private val _tableState = MutableStateFlow<LeagueTableState?>(null)
     val tableState: StateFlow<LeagueTableState?> = _tableState.asStateFlow()
@@ -313,6 +456,9 @@ class VikisViewModel(
         // Load persisted Viki's Media House editorial rewrites & SportyTV YouTube streams
         viewModelScope.launch { editorialDeskRepository.load() }
         refreshSportyTvVideos()
+        // Load live local weather (Aba), Naira FX rates & verified HTTPS Nigerian radio stations
+        refreshLocalPulse()
+        refreshNgRadioStations()
     }
 
     fun searchDiscover(query: String) {
@@ -563,10 +709,149 @@ class VikisViewModel(
 
     fun removeBookmark(bookmarkId: String) {
         viewModelScope.launch {
+            val match = (bookmarksState.value as? UiState.Success)?.data?.firstOrNull { it.id == bookmarkId }
+            if (match != null) {
+                offlineBookmarkStore?.removeByMediaId(match.mediaId)
+            }
             repository.removeBookmark(bookmarkId)
                 .onSuccess { _statusMessage.value = "Bookmark removed." }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to remove bookmark." }
         }
+    }
+
+    fun toggleArticleBookmarkOffline(article: NewsroomArticle, currentlySaved: Boolean) {
+        if (currentlySaved) {
+            offlineBookmarkStore?.removeArticle(article.id)
+        } else {
+            offlineBookmarkStore?.saveArticleOffline(article)
+        }
+        viewModelScope.launch {
+            val result = repository.toggleBookmark(
+                mediaId = article.id,
+                mediaType = MediaType.NEWS,
+                title = article.title,
+                subtitle = article.summary.ifBlank { article.category },
+                currentlySaved = currentlySaved
+            )
+            result.onSuccess {
+                _statusMessage.value = if (currentlySaved) {
+                    "Removed from saved & offline library."
+                } else {
+                    "Saved for offline reading."
+                }
+            }.onFailure {
+                _statusMessage.value = if (currentlySaved) {
+                    "Removed locally (cloud sync pending)."
+                } else {
+                    "Saved offline on this device (cloud sync pending)."
+                }
+            }
+        }
+    }
+
+    fun toggleMovieBookmarkOffline(item: MediaChannelItem, currentlySaved: Boolean) {
+        if (currentlySaved) {
+            offlineBookmarkStore?.removeMovie(item.id)
+        } else {
+            offlineBookmarkStore?.saveMovieOffline(
+                id = item.id,
+                title = item.title,
+                subtitle = item.subtitle,
+                summary = item.subtitle,
+                category = item.category,
+                durationOrSlot = item.durationOrSlot ?: item.scheduleOrTag,
+                badge = item.badge.orEmpty(),
+                posterUrl = item.imageUrl,
+                fallbackResId = item.imageResId,
+                streamUrl = item.streamUrl,
+                youtubeVideoId = item.youtubeVideoId
+            )
+        }
+        val willDownloadVideo = !currentlySaved && OfflineBookmarkStore.isDirectDownloadableVideo(item.streamUrl)
+        viewModelScope.launch {
+            val result = repository.toggleBookmark(
+                mediaId = item.id,
+                mediaType = item.type,
+                title = item.title,
+                subtitle = item.subtitle,
+                currentlySaved = currentlySaved
+            )
+            result.onSuccess {
+                _statusMessage.value = when {
+                    currentlySaved -> "Removed from watchlist & offline library."
+                    willDownloadVideo -> "Downloading movie for offline viewing…"
+                    else -> "Saved details & poster offline."
+                }
+            }.onFailure {
+                _statusMessage.value = if (currentlySaved) {
+                    "Removed locally (cloud sync pending)."
+                } else {
+                    "Saved offline on this device (cloud sync pending)."
+                }
+            }
+        }
+    }
+
+    fun toggleFilmBookmarkOffline(film: FilmReleaseItem, currentlySaved: Boolean) {
+        if (currentlySaved) {
+            offlineBookmarkStore?.removeMovie(film.id)
+        } else {
+            offlineBookmarkStore?.saveMovieOffline(
+                id = film.id,
+                title = film.title,
+                subtitle = "${film.director} • ${film.genre}",
+                summary = film.summary,
+                category = film.genre,
+                director = film.director,
+                releaseDateLabel = film.releaseDateLabel,
+                badge = "#${film.rank} Chart",
+                posterUrl = film.posterUrl,
+                streamUrl = film.trailerUrl
+            )
+        }
+        val willDownloadVideo = !currentlySaved && OfflineBookmarkStore.isDirectDownloadableVideo(film.trailerUrl)
+        viewModelScope.launch {
+            val result = repository.toggleBookmark(
+                mediaId = film.id,
+                mediaType = MediaType.MOVIE,
+                title = film.title,
+                subtitle = "${film.director} • ${film.genre}",
+                currentlySaved = currentlySaved
+            )
+            result.onSuccess {
+                _statusMessage.value = when {
+                    currentlySaved -> "Removed from watchlist & offline library."
+                    willDownloadVideo -> "Downloading trailer for offline viewing…"
+                    else -> "Saved poster & synopsis offline."
+                }
+            }.onFailure {
+                _statusMessage.value = if (currentlySaved) {
+                    "Removed locally (cloud sync pending)."
+                } else {
+                    "Saved offline on this device (cloud sync pending)."
+                }
+            }
+        }
+    }
+
+    fun removeOfflineArticle(articleId: String) {
+        offlineBookmarkStore?.removeArticle(articleId)
+        _statusMessage.value = "Removed offline article copy."
+    }
+
+    fun removeOfflineMovie(movieId: String) {
+        offlineBookmarkStore?.removeMovie(movieId)
+        _statusMessage.value = "Removed offline movie copy."
+    }
+
+    fun retryOfflineMovie(movieId: String) {
+        offlineBookmarkStore?.retryMovie(movieId)
+        _statusMessage.value = "Retrying offline download…"
+    }
+
+    fun clearAllOfflineBookmarks() {
+        offlineBookmarkStore?.clearAll()
+        _statusMessage.value = "Offline saved library cleared."
     }
 
     fun activateFreeTrial() {
@@ -618,17 +903,88 @@ class VikisViewModel(
         prefTvAlerts: Boolean,
         prefNewsAlerts: Boolean,
         prefRadioAlerts: Boolean,
-        prefMembershipAlerts: Boolean
+        prefMembershipAlerts: Boolean,
+        prefSportsAlerts: Boolean? = null,
+        context: Context? = null
     ) {
+        val currentSports = prefSportsAlerts
+            ?: (profileState.value as? UiState.Success)?.data?.prefSportsAlerts
+            ?: true
         viewModelScope.launch {
             repository.updateAlertPreferences(
                 prefTvAlerts = prefTvAlerts,
                 prefNewsAlerts = prefNewsAlerts,
                 prefRadioAlerts = prefRadioAlerts,
-                prefMembershipAlerts = prefMembershipAlerts
-            ).onFailure {
+                prefMembershipAlerts = prefMembershipAlerts,
+                prefSportsAlerts = currentSports
+            ).onSuccess {
+                val activeTopics = FcmManager.syncTopics(
+                    prefTvAlerts = prefTvAlerts,
+                    prefNewsAlerts = prefNewsAlerts,
+                    prefRadioAlerts = prefRadioAlerts,
+                    prefMembershipAlerts = prefMembershipAlerts,
+                    prefSportsAlerts = currentSports
+                )
+                _fcmSyncedTopics.value = activeTopics
+                val token = _fcmToken.value ?: context?.let { FcmManager.getCachedToken(it) }
+                if (context != null && !token.isNullOrBlank()) {
+                    repository.saveFcmDeviceToken(
+                        deviceId = FcmManager.getOrCreateDeviceId(context),
+                        token = token,
+                        appVersion = BuildConfig.VERSION_NAME,
+                        topics = activeTopics
+                    )
+                }
+                _statusMessage.value = "Alert preferences & push topics updated."
+            }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Could not save notification preference."
             }
+        }
+    }
+
+    fun syncFcmState(context: Context, forceRefreshToken: Boolean = false) {
+        if (_isSyncingFcm.value && !forceRefreshToken) return
+        viewModelScope.launch {
+            _isSyncingFcm.value = true
+            _fcmStatusNote.value = null
+            val profile = (profileState.value as? UiState.Success)?.data
+            val activeTopics = if (profile != null) {
+                FcmManager.syncTopicsFromProfile(profile)
+            } else {
+                FcmManager.syncTopics(
+                    prefTvAlerts = true,
+                    prefNewsAlerts = true,
+                    prefRadioAlerts = true,
+                    prefMembershipAlerts = true,
+                    prefSportsAlerts = true
+                )
+            }
+            _fcmSyncedTopics.value = activeTopics
+
+            val tokenRes = if (!forceRefreshToken) {
+                val cached = FcmManager.getCachedToken(context)
+                if (cached != null) Result.success(cached) else FcmManager.fetchToken(context)
+            } else {
+                FcmManager.fetchToken(context)
+            }
+            tokenRes.onSuccess { token ->
+                _fcmToken.value = token
+                val saveRes = repository.saveFcmDeviceToken(
+                    deviceId = FcmManager.getOrCreateDeviceId(context),
+                    token = token,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    topics = activeTopics
+                )
+                saveRes.onFailure { err ->
+                    _fcmStatusNote.value = "Token active locally; cloud sync pending (${err.localizedMessage ?: "network error"})."
+                }
+                if (forceRefreshToken && saveRes.isSuccess) {
+                    _statusMessage.value = "Push device token refreshed & synced."
+                }
+            }.onFailure { err ->
+                _fcmStatusNote.value = err.localizedMessage ?: "Unable to fetch FCM token right now."
+            }
+            _isSyncingFcm.value = false
         }
     }
 
@@ -839,6 +1195,16 @@ class VikisViewModel(
                 prefMembershipAlerts = prefMembershipAlerts,
                 prefSportsAlerts = prefSportsAlerts
             ).onSuccess {
+                viewModelScope.launch {
+                    val topics = FcmManager.syncTopics(
+                        prefTvAlerts = prefTvAlerts,
+                        prefNewsAlerts = prefNewsAlerts,
+                        prefRadioAlerts = prefRadioAlerts,
+                        prefMembershipAlerts = prefMembershipAlerts,
+                        prefSportsAlerts = prefSportsAlerts
+                    )
+                    _fcmSyncedTopics.value = topics
+                }
                 _statusMessage.value = "Profile settings saved."
                 onSuccess()
             }.onFailure {
@@ -994,11 +1360,376 @@ class VikisViewModel(
         }
     }
 
+    fun generateArticleSummary(article: NewsroomArticle, language: NewsSummaryLanguage) {
+        val key = "${article.id}_${language.name}"
+        if (_languageSummaries.value.containsKey(key) || _summaryLoadingKey.value == key) {
+            _summaryError.value = null
+            return
+        }
+        viewModelScope.launch {
+            _summaryLoadingKey.value = key
+            _summaryError.value = null
+            val bodyText = article.fullBody.ifBlank { article.summary }
+            aiRepository.summarizeArticleInLanguage(
+                title = article.title,
+                body = bodyText,
+                language = language
+            ).onSuccess { summary ->
+                _languageSummaries.value = _languageSummaries.value + (key to summary)
+            }.onFailure { err ->
+                _summaryError.value = err.localizedMessage ?: "Could not generate ${language.label} summary."
+            }
+            if (_summaryLoadingKey.value == key) {
+                _summaryLoadingKey.value = null
+            }
+        }
+    }
+
     fun deleteAiRecord(recordId: String) {
         viewModelScope.launch {
             repository.deleteAiRecord(recordId)
                 .onSuccess { _statusMessage.value = "Deleted saved record." }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not delete record." }
+        }
+    }
+
+    fun toggleArticleReaction(articleId: String, reaction: ArticleReaction) {
+        val repo = communityRepository ?: return
+        val current = myArticleReactions.value[articleId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(100)]
+        viewModelScope.launch {
+            repo.toggleArticleReaction(articleId, reaction, current)
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "Could not update reaction."
+                }
+        }
+    }
+
+    fun submitNewsTip(
+        headline: String,
+        location: String,
+        category: String,
+        details: String,
+        contactPhone: String?,
+        photoFileName: String?,
+        onSuccess: () -> Unit = {}
+    ) {
+        val repo = communityRepository ?: return
+        val authorName = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Citizen Reporter" }
+            ?: "Citizen Reporter"
+        viewModelScope.launch {
+            _isActionLoading.value = true
+            repo.submitNewsTip(headline, location, category, details, contactPhone, photoFileName)
+                .onSuccess {
+                    // Mirror into the shared editorial queue so editors can review & approve tips
+                    featuresRepository?.submitToEditorialQueue(
+                        authorName = authorName,
+                        headline = headline,
+                        location = location,
+                        category = category,
+                        details = details,
+                        hasPhoto = !photoFileName.isNullOrBlank()
+                    )
+                    _statusMessage.value = "News tip submitted to the editorial desk queue."
+                    onSuccess()
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "Could not submit your news tip."
+                }
+            _isActionLoading.value = false
+        }
+    }
+
+    // --- Local Pulse (Weather + Naira FX + Fuel Tracker) & Nigerian Radio ---
+    fun selectPulseCity(city: LocalCity) {
+        _selectedPulseCity.value = city
+        viewModelScope.launch {
+            _localPulse.value = _localPulse.value.copy(isLoading = true, error = null)
+            val weatherRes = localPulseRepository.fetchWeather(city)
+            _localPulse.value = _localPulse.value.copy(
+                weather = weatherRes.getOrNull() ?: _localPulse.value.weather,
+                isLoading = false,
+                error = weatherRes.exceptionOrNull()?.localizedMessage
+            )
+        }
+    }
+
+    fun refreshLocalPulse() {
+        val city = _selectedPulseCity.value
+        viewModelScope.launch {
+            _localPulse.value = _localPulse.value.copy(isLoading = true, error = null)
+            val weather = localPulseRepository.fetchWeather(city).getOrNull()
+            val fx = localPulseRepository.fetchNairaFx().getOrNull()
+            _localPulse.value = LocalPulseSnapshot(
+                weather = weather ?: _localPulse.value.weather,
+                fx = fx ?: _localPulse.value.fx,
+                isLoading = false,
+                error = if (weather == null && fx == null) "Offline or unable to reach live utility feeds." else null
+            )
+        }
+    }
+
+    fun refreshNgRadioStations() {
+        if (_isLoadingNgStations.value) return
+        viewModelScope.launch {
+            _isLoadingNgStations.value = true
+            val stations = runCatching { localPulseRepository.fetchLiveNigerianRadioStations() }
+                .getOrDefault(emptyList())
+            if (stations.isNotEmpty()) {
+                _liveNgStations.value = stations
+            }
+            _isLoadingNgStations.value = false
+        }
+    }
+
+    fun submitFuelReport(city: String, stationName: String, pmsPrice: Int, dieselPrice: Int?) {
+        val repo = featuresRepository ?: return
+        val reporter = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Member" } ?: "Member"
+        viewModelScope.launch {
+            repo.submitFuelReport(reporter, city, stationName, pmsPrice, dieselPrice)
+                .onSuccess { _statusMessage.value = "Fuel price reported for $stationName ($city)." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not save fuel report." }
+        }
+    }
+
+    fun deleteFuelReport(reportId: String) {
+        val repo = featuresRepository ?: return
+        viewModelScope.launch {
+            repo.deleteFuelReport(reportId)
+                .onSuccess { _statusMessage.value = "Fuel price report removed." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not delete fuel report." }
+        }
+    }
+
+    // --- Reader Article Comments ---
+    fun loadArticleComments(articleId: String) {
+        val repo = featuresRepository ?: return
+        articleCommentsJob?.cancel()
+        _activeArticleComments.value = emptyList()
+        articleCommentsJob = viewModelScope.launch {
+            repo.observeArticleComments(articleId).collect { list ->
+                _activeArticleComments.value = list
+            }
+        }
+    }
+
+    fun clearArticleComments() {
+        articleCommentsJob?.cancel()
+        articleCommentsJob = null
+        _activeArticleComments.value = emptyList()
+    }
+
+    fun postArticleComment(articleId: String, body: String) {
+        val repo = featuresRepository ?: return
+        val author = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Reader" } ?: "Reader"
+        viewModelScope.launch {
+            repo.postArticleComment(articleId, author, body)
+                .onSuccess { _statusMessage.value = "Comment posted." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not post comment." }
+        }
+    }
+
+    fun deleteArticleComment(articleId: String, commentId: String) {
+        val repo = featuresRepository ?: return
+        viewModelScope.launch {
+            repo.deleteArticleComment(articleId, commentId)
+                .onSuccess { _statusMessage.value = "Comment deleted." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not delete comment." }
+        }
+    }
+
+    // --- Live Radio Shoutouts & Song Requests ---
+    fun submitRadioShoutout(requestType: String, stationName: String, message: String) {
+        val repo = featuresRepository ?: return
+        val sender = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Listener" } ?: "Listener"
+        viewModelScope.launch {
+            repo.submitRadioShoutout(sender, requestType, stationName, message)
+                .onSuccess { _statusMessage.value = if (requestType == "SONG_REQUEST") "Song request sent to studio desk." else "Shoutout posted live." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not send request." }
+        }
+    }
+
+    fun deleteRadioShoutout(requestId: String) {
+        val repo = featuresRepository ?: return
+        viewModelScope.launch {
+            repo.deleteRadioShoutout(requestId)
+                .onSuccess { _statusMessage.value = "Removed from shoutout board." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not remove request." }
+        }
+    }
+
+    // --- Editorial News Tip Queue ---
+    fun updateEditorialTipStatus(tipId: String, newStatus: String) {
+        val repo = featuresRepository ?: return
+        val reviewer = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Desk Editor" } ?: "Desk Editor"
+        viewModelScope.launch {
+            repo.updateEditorialTipStatus(tipId, newStatus, reviewer)
+                .onSuccess { _statusMessage.value = "Tip marked ${newStatus.lowercase()}." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not update tip status." }
+        }
+    }
+
+    // --- Marketplace Cart & Firestore Orders ---
+    fun addToCart(product: com.example.data.MarketplaceProduct, selectedSize: Int? = null) {
+        val key = "${product.id}_${selectedSize ?: 0}"
+        val current = _cartItems.value.toMutableList()
+        val idx = current.indexOfFirst { it.lineKey == key }
+        if (idx >= 0) {
+            current[idx] = current[idx].copy(quantity = (current[idx].quantity + 1).coerceAtMost(20))
+        } else {
+            current.add(CartItem(product = product, selectedSize = selectedSize, quantity = 1))
+        }
+        _cartItems.value = current
+        _statusMessage.value = "Added ${product.name} to cart."
+    }
+
+    fun updateCartQty(lineKey: String, delta: Int) {
+        val updated = _cartItems.value.mapNotNull { item ->
+            if (item.lineKey != lineKey) item
+            else {
+                val nextQty = item.quantity + delta
+                if (nextQty <= 0) null else item.copy(quantity = nextQty.coerceAtMost(20))
+            }
+        }
+        _cartItems.value = updated
+    }
+
+    fun removeFromCart(lineKey: String) {
+        _cartItems.value = _cartItems.value.filterNot { it.lineKey == lineKey }
+    }
+
+    fun clearCart() {
+        _cartItems.value = emptyList()
+    }
+
+    fun placeCartOrder(name: String, phone: String, address: String, paymentMethod: String) {
+        val repo = featuresRepository ?: return
+        val items = _cartItems.value
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            _isActionLoading.value = true
+            repo.placeOrder(items, name, phone, address, paymentMethod)
+                .onSuccess {
+                    _cartItems.value = emptyList()
+                    _statusMessage.value = "Order saved! Track it in My Orders."
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "Could not place order."
+                }
+            _isActionLoading.value = false
+        }
+    }
+
+    fun deleteOrder(orderId: String) {
+        val repo = featuresRepository ?: return
+        viewModelScope.launch {
+            repo.deleteOrder(orderId)
+                .onSuccess { _statusMessage.value = "Order removed." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not remove order." }
+        }
+    }
+
+    fun deleteNewsTip(tipId: String) {
+        val repo = communityRepository ?: return
+        viewModelScope.launch {
+            repo.deleteNewsTip(tipId)
+                .onSuccess { _statusMessage.value = "News tip removed." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not remove tip." }
+        }
+    }
+
+    fun voteOnPoll(pollId: String, optionIndex: Int) {
+        val repo = communityRepository ?: return
+        viewModelScope.launch {
+            repo.voteOnPoll(pollId, optionIndex)
+                .onSuccess { _statusMessage.value = "Your poll vote has been recorded." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not submit vote." }
+        }
+    }
+
+    fun loadMatchPrediction(matchId: String) {
+        val repo = communityRepository ?: return
+        matchPredictionJob?.cancel()
+        _activeMatchPrediction.value = MatchPredictionTally(matchId = matchId)
+        matchPredictionJob = viewModelScope.launch {
+            repo.observeMatchPrediction(matchId).collect { tally ->
+                _activeMatchPrediction.value = tally
+            }
+        }
+    }
+
+    fun clearMatchPrediction() {
+        matchPredictionJob?.cancel()
+        matchPredictionJob = null
+        _activeMatchPrediction.value = null
+    }
+
+    fun submitMatchPrediction(matchId: String, pick: MatchPick) {
+        val repo = communityRepository ?: return
+        viewModelScope.launch {
+            repo.submitMatchPrediction(matchId, pick)
+                .onSuccess { _statusMessage.value = "Prediction saved: ${pick.label}." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not save prediction." }
+        }
+    }
+
+    fun generateMorningBriefing(
+        headlines: List<String>,
+        favoriteTopics: Set<String>,
+        language: NewsSummaryLanguage
+    ) {
+        if (_briefingLoadingLang.value == language) return
+        viewModelScope.launch {
+            _briefingLoadingLang.value = language
+            _briefingError.value = null
+            val safeHeadlines = headlines.take(8)
+            aiRepository.generateMorningBriefing(
+                headlines = safeHeadlines,
+                favoriteTopics = favoriteTopics,
+                language = language
+            ).onSuccess { script ->
+                _briefingTexts.value = _briefingTexts.value + (language to script)
+            }.onFailure { err ->
+                _briefingError.value = err.localizedMessage ?: "Could not generate ${language.label} briefing."
+            }
+            if (_briefingLoadingLang.value == language) {
+                _briefingLoadingLang.value = null
+            }
+        }
+    }
+
+    fun deleteAccount(
+        onComplete: () -> Unit,
+        onReauthRequired: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isActionLoading.value = true
+            val dataRes = repository.deleteUserAccountAndData()
+            if (dataRes.isFailure) {
+                _isActionLoading.value = false
+                _statusMessage.value = dataRes.exceptionOrNull()?.localizedMessage
+                    ?: "Could not remove your cloud data right now."
+                return@launch
+            }
+            offlineBookmarkStore?.clearAll()
+            val user = Firebase.auth.currentUser
+            if (user != null) {
+                try {
+                    user.delete().await()
+                    _isActionLoading.value = false
+                    onComplete()
+                } catch (reauth: FirebaseAuthRecentLoginRequiredException) {
+                    _isActionLoading.value = false
+                    onReauthRequired(
+                        "Your saved data was cleared. Please sign out and sign back in once to finish deleting your Google login link."
+                    )
+                } catch (err: Exception) {
+                    _isActionLoading.value = false
+                    _statusMessage.value = err.localizedMessage ?: "Could not delete auth account."
+                }
+            } else {
+                _isActionLoading.value = false
+                onComplete()
+            }
         }
     }
 

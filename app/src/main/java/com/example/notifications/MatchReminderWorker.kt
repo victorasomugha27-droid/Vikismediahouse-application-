@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,6 +23,18 @@ class MatchReminderWorker(
         val matchId = inputData.getString(KEY_MATCH_ID) ?: return Result.success()
         val matchTitle = inputData.getString(KEY_MATCH_TITLE) ?: "Match Kickoff"
         val league = inputData.getString(KEY_LEAGUE) ?: "Sports Hub"
+
+        val prefs = com.example.data.ThemePreferences(applicationContext)
+        val quiet = kotlinx.coroutines.runBlocking {
+            val enabled = prefs.quietHoursEnabled.first()
+            if (!enabled) false
+            else {
+                val start = prefs.quietStartHour.first()
+                val end = prefs.quietEndHour.first()
+                com.example.utils.ModerationHelper.isWithinQuietHours(start, end)
+            }
+        }
+        if (quiet) return Result.success()
 
         VikisNotificationHelper.showNotification(
             context = applicationContext,

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CreditCard
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LockReset
@@ -51,6 +53,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -71,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.BlockedUserRecord
 import com.example.data.BrandCatalog
 import com.example.data.EnquiryCategory
 import com.example.data.MediaBookmark
@@ -129,6 +134,12 @@ fun AccountScreen(
     wifiOnlySync: Boolean = true,
     onToggleWifiOnlySync: (Boolean) -> Unit = {},
     onDeleteAccount: () -> Unit = {},
+    blockedUsers: List<BlockedUserRecord> = emptyList(),
+    onUnblockUser: (String) -> Unit = {},
+    globalReaderTextScale: Float = 1.0f,
+    onReaderTextScaleChange: (Float) -> Unit = {},
+    readingHistoryCount: Int = 0,
+    onClearReadingHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -412,6 +423,133 @@ fun AccountScreen(
                             .testTag("save_profile_settings_button")
                     ) {
                         Text("Save Profile Settings")
+                    }
+                }
+            }
+        }
+
+        // Reading Comfort & History Card (persisted DataStore font size + local reading history)
+        item(key = "reading_comfort_card") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("reading_comfort_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.FormatSize,
+                            contentDescription = null,
+                            tint = ForestGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Reading Comfort & History", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Article text size",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${(globalReaderTextScale * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ForestGreen,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Slider(
+                        value = globalReaderTextScale.coerceIn(0.85f, 1.55f),
+                        onValueChange = onReaderTextScaleChange,
+                        valueRange = 0.85f..1.55f,
+                        steps = 6,
+                        colors = SliderDefaults.colors(
+                            thumbColor = WarmGold,
+                            activeTrackColor = ForestGreen
+                        ),
+                        modifier = Modifier.testTag("account_reader_text_scale_slider")
+                    )
+                    Text(
+                        text = "Preview: Trusted journalism from Abia State & Nigeria.",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * globalReaderTextScale
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    OutlinedButton(
+                        onClick = onClearReadingHistory,
+                        enabled = readingHistoryCount > 0,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("account_clear_history_button")
+                    ) {
+                        Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            if (readingHistoryCount > 0) "Clear Reading History ($readingHistoryCount)"
+                            else "Reading History Empty"
+                        )
+                    }
+                }
+            }
+        }
+
+        // Blocked Users Management (Play Store UGC Safety)
+        item(key = "blocked_users_card") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("blocked_users_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Block,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Blocked Users (${blockedUsers.size})", style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (blockedUsers.isEmpty()) {
+                        Text(
+                            text = "You haven’t blocked anyone. Block controls appear on comments, radio shoutouts, and editorial queue items.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        blockedUsers.forEach { record ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = record.displayName.ifBlank { "Member" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { onUnblockUser(record.blockedUserId) },
+                                    modifier = Modifier.testTag("unblock_user_${record.blockedUserId}")
+                                ) {
+                                    Text("Unblock")
+                                }
+                            }
+                        }
                     }
                 }
             }

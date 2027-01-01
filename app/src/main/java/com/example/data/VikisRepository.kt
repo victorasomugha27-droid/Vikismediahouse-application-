@@ -841,7 +841,8 @@ class VikisRepository(
                 "devices",
                 "news_tips",
                 "article_reactions",
-                "orders"
+                "orders",
+                "blocked_users"
             )
             for (sub in subcollections) {
                 path = "${userRef.path}/$sub"

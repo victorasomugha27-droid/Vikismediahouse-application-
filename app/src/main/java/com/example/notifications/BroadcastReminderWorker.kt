@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,6 +23,18 @@ class BroadcastReminderWorker(
         val showId = inputData.getString(KEY_SHOW_ID) ?: return Result.success()
         val showTitle = inputData.getString(KEY_SHOW_TITLE) ?: "Live Broadcast"
         val station = inputData.getString(KEY_STATION) ?: "Viki’s Radio"
+
+        val prefs = com.example.data.ThemePreferences(applicationContext)
+        val quiet = kotlinx.coroutines.runBlocking {
+            val enabled = prefs.quietHoursEnabled.first()
+            if (!enabled) false
+            else {
+                val start = prefs.quietStartHour.first()
+                val end = prefs.quietEndHour.first()
+                com.example.utils.ModerationHelper.isWithinQuietHours(start, end)
+            }
+        }
+        if (quiet) return Result.success()
 
         VikisNotificationHelper.showNotification(
             context = applicationContext,

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.compositionLocalOf
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -56,6 +58,10 @@ class ThemePreferences(private val context: Context) {
     private val remindedMatchesKey = stringSetPreferencesKey("reminded_match_ids")
     private val remindedShowsKey = stringSetPreferencesKey("reminded_show_ids")
     private val wifiOnlySyncKey = booleanPreferencesKey("wifi_only_sync_enabled")
+    private val quietHoursEnabledKey = booleanPreferencesKey("quiet_hours_enabled")
+    private val quietStartHourKey = intPreferencesKey("quiet_start_hour")
+    private val quietEndHourKey = intPreferencesKey("quiet_end_hour")
+    private val readerTextScaleKey = floatPreferencesKey("reader_text_scale")
 
     val themeMode: Flow<AppThemeMode> = context.applicationContext.themeDataStore.data.map { prefs ->
         AppThemeMode.fromRaw(prefs[themeKey])
@@ -83,6 +89,22 @@ class ThemePreferences(private val context: Context) {
 
     val wifiOnlySync: Flow<Boolean> = context.applicationContext.themeDataStore.data.map { prefs ->
         prefs[wifiOnlySyncKey] ?: true
+    }
+
+    val quietHoursEnabled: Flow<Boolean> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[quietHoursEnabledKey] ?: false
+    }
+
+    val quietStartHour: Flow<Int> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[quietStartHourKey] ?: 22
+    }
+
+    val quietEndHour: Flow<Int> = context.applicationContext.themeDataStore.data.map { prefs ->
+        prefs[quietEndHourKey] ?: 7
+    }
+
+    val readerTextScale: Flow<Float> = context.applicationContext.themeDataStore.data.map { prefs ->
+        (prefs[readerTextScaleKey] ?: 1.0f).coerceIn(0.85f, 1.55f)
     }
 
     suspend fun setThemeMode(mode: AppThemeMode) {
@@ -126,6 +148,20 @@ class ThemePreferences(private val context: Context) {
     suspend fun setWifiOnlySync(enabled: Boolean) {
         context.applicationContext.themeDataStore.edit { prefs ->
             prefs[wifiOnlySyncKey] = enabled
+        }
+    }
+
+    suspend fun setQuietHours(enabled: Boolean, startHour: Int, endHour: Int) {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            prefs[quietHoursEnabledKey] = enabled
+            prefs[quietStartHourKey] = startHour.coerceIn(0, 23)
+            prefs[quietEndHourKey] = endHour.coerceIn(0, 23)
+        }
+    }
+
+    suspend fun setReaderTextScale(scale: Float) {
+        context.applicationContext.themeDataStore.edit { prefs ->
+            prefs[readerTextScaleKey] = scale.coerceIn(0.85f, 1.55f)
         }
     }
 

@@ -17,7 +17,9 @@ import com.example.data.AiRecord
 import com.example.notifications.FcmManager
 import com.example.data.ArticleComment
 import com.example.data.ArticleReaction
+import com.example.data.BlockedUserRecord
 import com.example.data.CartItem
+import com.example.data.CartPersistenceStore
 import com.example.data.ClubProfileState
 import com.example.data.CommunityFeaturesRepository
 import com.example.data.CommunityPollsCatalog
@@ -60,8 +62,12 @@ import com.example.data.OrderRecord
 import com.example.data.PartnerMarketplaceRepository
 import com.example.data.PartnerMarketplaceState
 import com.example.data.PollVoteTally
+import com.example.data.PredictorLeaderboardEntry
 import com.example.data.RadioShoutout
+import com.example.data.ReadingHistoryEntry
+import com.example.data.ReadingHistoryStore
 import com.example.data.ReleasesRepository
+import com.example.data.SafetyAndLeaderboardRepository
 import com.example.data.ServiceEnquiry
 import com.example.data.SportKind
 import com.example.data.SportyMatchItem
@@ -80,6 +86,7 @@ import com.example.media.DownloadManagerService
 import com.example.ui.screens.DiscoverUiState
 import com.example.ui.screens.DocAnalysisUiState
 import com.example.ui.screens.GroundedSearchUiState
+import com.example.utils.ModerationHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.auth
@@ -118,6 +125,9 @@ class VikisViewModel(
     private val communityRepository: CommunityRepository? = null,
     private val featuresRepository: CommunityFeaturesRepository? = null,
     private val localPulseRepository: LocalPulseRepository = LocalPulseRepository(),
+    private val safetyRepository: SafetyAndLeaderboardRepository? = null,
+    private val cartStore: CartPersistenceStore? = null,
+    private val readingHistoryStore: ReadingHistoryStore? = null,
     val currentUserId: String,
     initialDisplayName: String,
     initialEmail: String?,
@@ -161,6 +171,21 @@ class VikisViewModel(
 
     val offlineLibraryState: StateFlow<OfflineLibraryState> =
         offlineBookmarkStore?.state ?: MutableStateFlow(OfflineLibraryState()).asStateFlow()
+
+    val blockedUsers: StateFlow<List<BlockedUserRecord>> =
+        (safetyRepository?.observeBlockedUsers(currentUserId) ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val blockedUserIds: StateFlow<Set<String>> = blockedUsers
+        .map { list -> list.map { it.blockedUserId }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptySet())
+
+    val leaderboard: StateFlow<List<PredictorLeaderboardEntry>> =
+        (safetyRepository?.observeLeaderboard() ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val readingHistory: StateFlow<List<ReadingHistoryEntry>> =
+        readingHistoryStore?.history ?: MutableStateFlow<List<ReadingHistoryEntry>>(emptyList()).asStateFlow()
 
     val newsTips: StateFlow<List<NewsTipRecord>> =
         (communityRepository?.observeNewsTips(currentUserId) ?: flowOf(emptyList()))
@@ -459,6 +484,18 @@ class VikisViewModel(
         // Load live local weather (Aba), Naira FX rates & verified HTTPS Nigerian radio stations
         refreshLocalPulse()
         refreshNgRadioStations()
+        // Restore persisted shopping bag & local reading history
+        cartStore?.let { store ->
+            viewModelScope.launch {
+                val restored = store.load()
+                if (restored.isNotEmpty() && _cartItems.value.isEmpty()) {
+                    _cartItems.value = restored
+                }
+            }
+        }
+        readingHistoryStore?.let { store ->
+            viewModelScope.launch { store.load() }
+        }
     }
 
     fun searchDiscover(query: String) {
@@ -1414,6 +1451,10 @@ class VikisViewModel(
         onSuccess: () -> Unit = {}
     ) {
         val repo = communityRepository ?: return
+        if (ModerationHelper.containsProfanity(headline) || ModerationHelper.containsProfanity(details)) {
+            _statusMessage.value = "Please remove offensive language before submitting your tip."
+            return
+        }
         val authorName = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Citizen Reporter" }
             ?: "Citizen Reporter"
         viewModelScope.launch {
@@ -1520,6 +1561,10 @@ class VikisViewModel(
 
     fun postArticleComment(articleId: String, body: String) {
         val repo = featuresRepository ?: return
+        if (ModerationHelper.containsProfanity(body)) {
+            _statusMessage.value = "Please keep comments respectful and free of offensive language."
+            return
+        }
         val author = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Reader" } ?: "Reader"
         viewModelScope.launch {
             repo.postArticleComment(articleId, author, body)
@@ -1540,6 +1585,10 @@ class VikisViewModel(
     // --- Live Radio Shoutouts & Song Requests ---
     fun submitRadioShoutout(requestType: String, stationName: String, message: String) {
         val repo = featuresRepository ?: return
+        if (ModerationHelper.containsProfanity(message)) {
+            _statusMessage.value = "Please keep studio shoutouts respectful and free of offensive language."
+            return
+        }
         val sender = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Listener" } ?: "Listener"
         viewModelScope.launch {
             repo.submitRadioShoutout(sender, requestType, stationName, message)
@@ -1579,6 +1628,7 @@ class VikisViewModel(
             current.add(CartItem(product = product, selectedSize = selectedSize, quantity = 1))
         }
         _cartItems.value = current
+        viewModelScope.launch { cartStore?.save(current) }
         _statusMessage.value = "Added ${product.name} to cart."
     }
 
@@ -1591,14 +1641,18 @@ class VikisViewModel(
             }
         }
         _cartItems.value = updated
+        viewModelScope.launch { cartStore?.save(updated) }
     }
 
     fun removeFromCart(lineKey: String) {
-        _cartItems.value = _cartItems.value.filterNot { it.lineKey == lineKey }
+        val updated = _cartItems.value.filterNot { it.lineKey == lineKey }
+        _cartItems.value = updated
+        viewModelScope.launch { cartStore?.save(updated) }
     }
 
     fun clearCart() {
         _cartItems.value = emptyList()
+        viewModelScope.launch { cartStore?.clear() }
     }
 
     fun placeCartOrder(name: String, phone: String, address: String, paymentMethod: String) {
@@ -1610,6 +1664,7 @@ class VikisViewModel(
             repo.placeOrder(items, name, phone, address, paymentMethod)
                 .onSuccess {
                     _cartItems.value = emptyList()
+                    cartStore?.clear()
                     _statusMessage.value = "Order saved! Track it in My Orders."
                 }
                 .onFailure {
@@ -1665,10 +1720,63 @@ class VikisViewModel(
 
     fun submitMatchPrediction(matchId: String, pick: MatchPick) {
         val repo = communityRepository ?: return
+        val displayName = (profileState.value as? UiState.Success)?.data?.displayName?.ifBlank { "Fan" } ?: "Fan"
         viewModelScope.launch {
             repo.submitMatchPrediction(matchId, pick)
-                .onSuccess { _statusMessage.value = "Prediction saved: ${pick.label}." }
+                .onSuccess {
+                    _statusMessage.value = "Prediction saved: ${pick.label}."
+                    safetyRepository?.recordPredictionActivity(displayName)
+                }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not save prediction." }
+        }
+    }
+
+    // --- Play Store UGC Safety (Block & Report) ---
+    fun blockUser(targetUserId: String, displayName: String) {
+        val repo = safetyRepository ?: return
+        if (targetUserId.isBlank() || targetUserId == currentUserId) return
+        viewModelScope.launch {
+            repo.blockUser(targetUserId, displayName)
+                .onSuccess { _statusMessage.value = "Blocked $displayName. Their posts are now hidden." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not block user." }
+        }
+    }
+
+    fun unblockUser(targetUserId: String) {
+        val repo = safetyRepository ?: return
+        viewModelScope.launch {
+            repo.unblockUser(targetUserId)
+                .onSuccess { _statusMessage.value = "User unblocked." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not unblock user." }
+        }
+    }
+
+    fun reportContent(
+        targetType: String,
+        targetId: String,
+        reportedUserId: String,
+        reason: String,
+        snippet: String
+    ) {
+        val repo = safetyRepository ?: return
+        viewModelScope.launch {
+            repo.submitContentReport(targetType, targetId, reportedUserId, reason, snippet)
+                .onSuccess { _statusMessage.value = "Thank you — report submitted to our moderation team." }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not submit report." }
+        }
+    }
+
+    // --- Reading History ---
+    fun recordArticleRead(article: NewsroomArticle) {
+        val store = readingHistoryStore ?: return
+        viewModelScope.launch { store.recordRead(article) }
+    }
+
+    fun clearReadingHistory() {
+        val store = readingHistoryStore ?: return
+        viewModelScope.launch {
+            store.clear()
+            _statusMessage.value = "Reading history cleared."
         }
     }
 
@@ -1711,6 +1819,8 @@ class VikisViewModel(
                 return@launch
             }
             offlineBookmarkStore?.clearAll()
+            cartStore?.clear()
+            readingHistoryStore?.clear()
             val user = Firebase.auth.currentUser
             if (user != null) {
                 try {

@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.data.BrandCatalog
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.WarmGold
@@ -249,11 +250,8 @@ fun PaystackCheckoutSheet(
 
             OutlinedButton(
                 onClick = {
-                    val text = URLEncoder.encode(
-                        "Hello Viki’s Media House! I would like to activate the ₦2,000/month Premium Membership ($channel). Email: ${email.trim()}",
-                        "UTF-8"
-                    )
-                    openExternalUrl(context, "https://wa.me/?text=$text")
+                    val text = "Hello ${BrandCatalog.BRAND_NAME}! I would like to activate the ₦2,000/month Premium Membership ($channel). Email: ${email.trim()}"
+                    openExternalUrl(context, BrandCatalog.buildWhatsAppUrl(text))
                 },
                 modifier = Modifier.fillMaxWidth().testTag("paystack_whatsapp_button")
             ) {

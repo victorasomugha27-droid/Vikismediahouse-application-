@@ -17,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Remove
@@ -49,8 +51,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,7 +87,9 @@ fun MarketplaceCartSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var copiedOrderId by remember { mutableStateOf<String?>(null) }
     var selectedTab by remember { mutableIntStateOf(if (cartItems.isEmpty() && orders.isNotEmpty()) 1 else 0) }
     var customerName by remember(defaultCustomerName) { mutableStateOf(defaultCustomerName) }
     var phone by remember { mutableStateOf("") }
@@ -347,15 +353,75 @@ fun MarketplaceCartSheet(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                // Order tracking timeline
+                                val refCode = "VMH-${order.id.take(6).uppercase()}"
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(Icons.Default.CheckCircle, null, tint = ForestGreen, modifier = Modifier.size(14.dp))
+                                            Text("Saved", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ForestGreen)
+                                        }
+                                        Text("→", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            "Confirming",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text("→", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            "Dispatch",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Ref: $refCode",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(refCode))
+                                            copiedOrderId = order.id
+                                        },
+                                        modifier = Modifier.testTag("order_copy_ref_${order.id}")
+                                    ) {
+                                        Icon(
+                                            Icons.Default.ContentCopy,
+                                            contentDescription = "Copy order reference",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                if (copiedOrderId == order.id) {
+                                    Text(
+                                        text = "Order reference copied.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ForestGreen
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = {
-                                            val msg = URLEncoder.encode(
-                                                "Hi ${BrandCatalog.BRAND_NAME}, following up on my order:\n${order.itemsSummary}\nTotal: ${formatNgn(order.totalNgn)}\nName: ${order.customerName}\nPhone: ${order.phone}\nAddress: ${order.deliveryAddress}",
-                                                "UTF-8"
-                                            )
-                                            openExternalUrl(context, "https://wa.me/?text=$msg")
+                                            val plainMsg = "Hi ${BrandCatalog.BRAND_NAME}, following up on my order ($refCode):\n${order.itemsSummary}\nTotal: ${formatNgn(order.totalNgn)}\nName: ${order.customerName}\nPhone: ${order.phone}\nAddress: ${order.deliveryAddress}\nPayment: ${order.paymentMethod.replace("_", " ")}"
+                                            openExternalUrl(context, BrandCatalog.buildWhatsAppUrl(plainMsg))
                                         },
                                         modifier = Modifier.weight(1f).testTag("order_whatsapp_${order.id}")
                                     ) {

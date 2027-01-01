@@ -162,6 +162,8 @@ fun SportyTvScreen(
     onLoadMatchPrediction: (String) -> Unit = {},
     onDismissMatchPrediction: () -> Unit = {},
     onSubmitMatchPrediction: (String, com.example.data.MatchPick) -> Unit = { _, _ -> },
+    leaderboard: List<com.example.data.PredictorLeaderboardEntry> = emptyList(),
+    currentUserId: String? = null,
     modifier: Modifier = Modifier
 ) {
     // 0=Matches, 1=NPFL, 2=NBA, 3=Tables, 4=Clubs, 5=Players, 6=Transfers, 7=Leagues, 8=Following
@@ -530,6 +532,8 @@ fun SportyTvScreen(
                 8 -> FollowingTabContent(
                     follows = follows,
                     allMatches = allMatches,
+                    leaderboard = leaderboard,
+                    currentUserId = currentUserId,
                     onUnfollow = { f ->
                         onToggleFollow(
                             f.targetId,
@@ -1514,6 +1518,8 @@ private fun TablesTabContent(
 private fun FollowingTabContent(
     follows: List<UserFollow>,
     allMatches: List<SportyMatchItem>,
+    leaderboard: List<com.example.data.PredictorLeaderboardEntry>,
+    currentUserId: String?,
     onUnfollow: (UserFollow) -> Unit,
     onBrowseCompetitions: () -> Unit,
     onOpenMatch: (SportyMatchItem) -> Unit
@@ -1526,12 +1532,107 @@ private fun FollowingTabContent(
                 followedIds.contains(it.awayTeamId)
         }
     }
+    val myEntry = remember(leaderboard, currentUserId) {
+        currentUserId?.let { uid -> leaderboard.firstOrNull { it.userId == uid } }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "predictor_leaderboard_card") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("predictor_leaderboard_card"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = SportsArenaNavy),
+                border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.5f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.EmojiEvents,
+                            contentDescription = null,
+                            tint = WarmGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "TOP PREDICTORS & FAN BADGES",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = WarmGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = myEntry?.let {
+                                    "Your Badge: ${it.badge} • ${it.totalPredictions} picks (Streak ${it.streakCount})"
+                                } ?: "Open any match and predict the winner to earn fan badges.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = IvoryBright.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                    if (leaderboard.isEmpty()) {
+                        Text(
+                            text = "No predictions logged yet. Be the first on the leaderboard!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Ivory.copy(alpha = 0.72f)
+                        )
+                    } else {
+                        leaderboard.take(5).forEachIndexed { idx, entry ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (entry.userId == currentUserId) {
+                                    WarmGold.copy(alpha = 0.2f)
+                                } else {
+                                    Color.White.copy(alpha = 0.08f)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "#${idx + 1}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = WarmGold,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.displayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = IvoryBright,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = entry.badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = WarmGold
+                                        )
+                                    }
+                                    Text(
+                                        text = "${entry.totalPredictions} picks",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = IvoryBright,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (follows.isEmpty()) {
             item {
                 EmptyStateCard(

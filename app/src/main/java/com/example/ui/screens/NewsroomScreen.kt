@@ -23,11 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
@@ -87,10 +90,12 @@ import com.example.data.LiveNewsRepository
 import com.example.data.MediaBookmark
 import com.example.data.NewsroomArticle
 import com.example.data.NewsroomFeedState
+import com.example.data.ReadingHistoryEntry
 import com.example.ui.components.ArticleReaderControlsBar
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.OfflineStatusBanner
+import com.example.ui.components.ReportContentDialog
 import com.example.ui.components.SkeletonMediaCard
 import com.example.ui.components.SmartEditorialImage
 import com.example.ui.components.rememberArticleTts
@@ -140,6 +145,14 @@ fun NewsroomScreen(
     onClearArticleComments: () -> Unit = {},
     onPostArticleComment: (articleId: String, body: String) -> Unit = { _, _ -> },
     onDeleteArticleComment: (articleId: String, commentId: String) -> Unit = { _, _ -> },
+    blockedUserIds: Set<String> = emptySet(),
+    onBlockUser: (userId: String, displayName: String) -> Unit = { _, _ -> },
+    onReportComment: (commentId: String, reportedUserId: String, reason: String, snippet: String) -> Unit = { _, _, _, _ -> },
+    readingHistory: List<ReadingHistoryEntry> = emptyList(),
+    onRecordArticleRead: (NewsroomArticle) -> Unit = {},
+    onClearReadingHistory: () -> Unit = {},
+    globalReaderTextScale: Float = 1.0f,
+    onReaderTextScaleChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -151,9 +164,14 @@ fun NewsroomScreen(
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
     var readingArticle by remember { mutableStateOf<NewsroomArticle?>(null) }
     var rewritingArticle by remember { mutableStateOf<NewsroomArticle?>(null) }
-    var readerTextScale by remember { mutableFloatStateOf(1.0f) }
+    var reportingComment by remember { mutableStateOf<ArticleComment?>(null) }
+    var readerTextScale by remember(globalReaderTextScale) { mutableFloatStateOf(globalReaderTextScale) }
     val articleTts = rememberArticleTts()
     val listState = rememberLazyListState()
+    val openArticle: (NewsroomArticle) -> Unit = { art ->
+        readingArticle = art
+        onRecordArticleRead(art)
+    }
 
     val shareArticle: (NewsroomArticle) -> Unit = { article ->
         val shareText = buildString {
@@ -322,6 +340,72 @@ fun NewsroomScreen(
                     }
                 }
 
+                // Recently Read compact strip (on-device reading history)
+                if (readingHistory.isNotEmpty() && searchQuery.isBlank()) {
+                    item(key = "recently_read_strip") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Filled.History,
+                                        contentDescription = null,
+                                        tint = ForestGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Recently Read (${readingHistory.size})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                TextButton(
+                                    onClick = onClearReadingHistory,
+                                    modifier = Modifier.testTag("clear_reading_history_button")
+                                ) {
+                                    Text("Clear", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(readingHistory.take(8), key = { "hist_${it.articleId}" }) { entry ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier
+                                            .width(210.dp)
+                                            .clickable {
+                                                allArticles.firstOrNull { it.id == entry.articleId }?.let(openArticle)
+                                            }
+                                            .testTag("history_chip_${entry.articleId}")
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = entry.category.uppercase(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ForestGreen,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = entry.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Clean section label strip (no numeric news counts shown)
                 item {
                     Surface(
@@ -440,7 +524,7 @@ fun NewsroomScreen(
                                 isSaved = bookmarkedIds.contains(lead.id),
                                 isOfflineReady = offlineArticleIds.contains(lead.id),
                                 isLead = true,
-                                onOpen = { readingArticle = lead },
+                                onOpen = { openArticle(lead) },
                                 onToggleSave = { onToggleArticleBookmark(lead, bookmarkedIds.contains(lead.id)) },
                                 onShare = { shareArticle(lead) },
                                 onRewrite = { rewritingArticle = lead }
@@ -461,7 +545,7 @@ fun NewsroomScreen(
                                         isSaved = bookmarkedIds.contains(article.id),
                                         isOfflineReady = offlineArticleIds.contains(article.id),
                                         isLead = false,
-                                        onOpen = { readingArticle = article },
+                                        onOpen = { openArticle(article) },
                                         onToggleSave = { onToggleArticleBookmark(article, bookmarkedIds.contains(article.id)) },
                                         onShare = { shareArticle(article) },
                                         onRewrite = { rewritingArticle = article },
@@ -478,7 +562,7 @@ fun NewsroomScreen(
                                 isSaved = bookmarkedIds.contains(article.id),
                                 isOfflineReady = offlineArticleIds.contains(article.id),
                                 isLead = false,
-                                onOpen = { readingArticle = article },
+                                onOpen = { openArticle(article) },
                                 onToggleSave = { onToggleArticleBookmark(article, bookmarkedIds.contains(article.id)) },
                                 onShare = { shareArticle(article) },
                                 onRewrite = { rewritingArticle = article }
@@ -715,7 +799,10 @@ fun NewsroomScreen(
                     fullSpeechText = speechPayload,
                     ttsState = articleTts,
                     textScale = readerTextScale,
-                    onTextScaleChange = { readerTextScale = it },
+                    onTextScaleChange = {
+                        readerTextScale = it
+                        onReaderTextScaleChange(it)
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -864,7 +951,10 @@ fun NewsroomScreen(
                         Icon(Icons.Filled.Send, contentDescription = "Post comment", tint = ForestGreen)
                     }
                 }
-                if (articleComments.isEmpty()) {
+                val visibleComments = remember(articleComments, blockedUserIds) {
+                    articleComments.filterNot { it.userId in blockedUserIds }
+                }
+                if (visibleComments.isEmpty()) {
                     Text(
                         text = "Be the first reader to comment on this story.",
                         style = MaterialTheme.typography.bodySmall,
@@ -872,7 +962,7 @@ fun NewsroomScreen(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        articleComments.forEach { c ->
+                        visibleComments.forEach { c ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -882,7 +972,7 @@ fun NewsroomScreen(
                                 Row(
                                     modifier = Modifier.padding(10.dp),
                                     verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -902,6 +992,29 @@ fun NewsroomScreen(
                                             modifier = Modifier.testTag("comment_delete_${c.id}")
                                         ) {
                                             Icon(Icons.Filled.Delete, contentDescription = "Delete comment", modifier = Modifier.size(18.dp))
+                                        }
+                                    } else {
+                                        IconButton(
+                                            onClick = { reportingComment = c },
+                                            modifier = Modifier.testTag("comment_report_${c.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Flag,
+                                                contentDescription = "Report comment",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onBlockUser(c.userId, c.authorName) },
+                                            modifier = Modifier.testTag("comment_block_${c.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Block,
+                                                contentDescription = "Block user",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                     }
                                 }
@@ -936,6 +1049,17 @@ fun NewsroomScreen(
                 selectedTab = "Viki’s Desk"
             },
             onDismiss = { rewritingArticle = null }
+        )
+    }
+    reportingComment?.let { target ->
+        ReportContentDialog(
+            title = "Report Comment",
+            previewText = target.body,
+            onDismiss = { reportingComment = null },
+            onSubmit = { reason ->
+                onReportComment(target.id, target.userId, reason, target.body)
+                reportingComment = null
+            }
         )
     }
 }

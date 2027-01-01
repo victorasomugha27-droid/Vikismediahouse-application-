@@ -408,6 +408,23 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(orderId);
       }
+
+      match /blocked_users/{blockedUserId} {
+        allow get: if isOwner(userId) && isValidId(blockedUserId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(blockedUserId) &&
+          incoming().keys().hasAll(['userId', 'blockedUserId', 'displayName', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'blockedUserId', 'displayName', 'createdAt']) &&
+          incoming().userId == userId &&
+          incoming().blockedUserId is string && incoming().blockedUserId.size() >= 1 && incoming().blockedUserId.size() <= 120 &&
+          incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 80 &&
+          isValidTimestamp(incoming().createdAt);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(blockedUserId);
+      }
     }
 
     match /community_polls/{pollId} {
@@ -548,6 +565,53 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if isSignedIn() && isValidId(reportId) && resource.data.userId == request.auth.uid;
+    }
+
+    match /content_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && resource.data.reporterId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(reportId) &&
+        incoming().keys().hasAll([
+          'reporterId', 'targetType', 'targetId', 'reportedUserId',
+          'reason', 'snippet', 'status', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'reporterId', 'targetType', 'targetId', 'reportedUserId',
+          'reason', 'snippet', 'status', 'createdAt'
+        ]) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().targetType in ['COMMENT', 'SHOUTOUT', 'EDITORIAL_TIP'] &&
+        incoming().targetId is string && incoming().targetId.size() >= 1 && incoming().targetId.size() <= 120 &&
+        incoming().reportedUserId is string && incoming().reportedUserId.size() <= 120 &&
+        incoming().reason is string && incoming().reason.size() >= 2 && incoming().reason.size() <= 120 &&
+        incoming().snippet is string && incoming().snippet.size() <= 200 &&
+        incoming().status == 'OPEN' &&
+        isValidTimestamp(incoming().createdAt);
+
+      allow update, delete: if false;
+    }
+
+    match /prediction_leaderboard/{userId} {
+      allow get, list: if isSignedIn();
+
+      allow create, update: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'totalPredictions', 'streakCount', 'badge', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'totalPredictions', 'streakCount', 'badge', 'updatedAt'
+        ]) &&
+        incoming().userId == userId &&
+        incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 80 &&
+        incoming().totalPredictions is int && incoming().totalPredictions >= 0 && incoming().totalPredictions <= 10000 &&
+        incoming().streakCount is int && incoming().streakCount >= 0 && incoming().streakCount <= 10000 &&
+        incoming().badge in ['Rookie Fan', 'Rising Tipster', 'Sharp Pundit', 'Matchday Legend'] &&
+        isValidTimestamp(incoming().updatedAt);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
     }
   }
 }

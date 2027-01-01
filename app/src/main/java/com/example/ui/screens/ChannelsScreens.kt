@@ -26,9 +26,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -106,6 +110,7 @@ import com.example.ui.components.ChannelDirectoryCard
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.HonestStreamStandbyCard
 import com.example.ui.components.InAppVideoPlayer
+import com.example.ui.components.ReportContentDialog
 import com.example.ui.components.SmartEditorialImage
 import com.example.ui.components.SpotifyEmbedPlayer
 import com.example.ui.components.YouTubeEmbedPlayer
@@ -424,6 +429,9 @@ fun AudioHubScreen(
     currentUserId: String? = null,
     onSubmitShoutout: (requestType: String, stationName: String, message: String) -> Unit = { _, _, _ -> },
     onDeleteShoutout: (String) -> Unit = {},
+    blockedUserIds: Set<String> = emptySet(),
+    onBlockUser: (userId: String, displayName: String) -> Unit = { _, _ -> },
+    onReportShoutout: (shoutoutId: String, reportedUserId: String, reason: String, snippet: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
@@ -498,7 +506,10 @@ fun AudioHubScreen(
                 shoutouts = radioShoutouts,
                 currentUserId = currentUserId,
                 onSubmitShoutout = onSubmitShoutout,
-                onDeleteShoutout = onDeleteShoutout
+                onDeleteShoutout = onDeleteShoutout,
+                blockedUserIds = blockedUserIds,
+                onBlockUser = onBlockUser,
+                onReportShoutout = onReportShoutout
             )
         }
     }
@@ -1666,9 +1677,15 @@ private fun LiveRadioStationsScreen(
     currentUserId: String? = null,
     onSubmitShoutout: (requestType: String, stationName: String, message: String) -> Unit = { _, _, _ -> },
     onDeleteShoutout: (String) -> Unit = {},
+    blockedUserIds: Set<String> = emptySet(),
+    onBlockUser: (userId: String, displayName: String) -> Unit = { _, _ -> },
+    onReportShoutout: (shoutoutId: String, reportedUserId: String, reason: String, snippet: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.mediaId }.toSet() }
+    var stationSearchQuery by remember { mutableStateOf("") }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var reportingShoutout by remember { mutableStateOf<RadioShoutout?>(null) }
     val stationQueue = remember(stations) {
         stations.mapNotNull { ch ->
             val url = ch.streamUrl?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -1687,8 +1704,17 @@ private fun LiveRadioStationsScreen(
     }
     val categories = remember(stations) { listOf("All") + stations.map { it.category }.distinct() }
     var selectedCategory by remember(stations) { mutableStateOf("All") }
-    val visibleStations = remember(selectedCategory, stations) {
-        if (selectedCategory == "All") stations else stations.filter { it.category == selectedCategory }
+    val visibleStations = remember(selectedCategory, stations, stationSearchQuery, favoritesOnly, bookmarkedIds) {
+        val q = stationSearchQuery.trim().lowercase()
+        stations.filter { st ->
+            val catOk = selectedCategory == "All" || st.category == selectedCategory
+            val favOk = !favoritesOnly || bookmarkedIds.contains(st.id)
+            val queryOk = q.isEmpty() ||
+                st.title.lowercase().contains(q) ||
+                st.subtitle.lowercase().contains(q) ||
+                st.category.lowercase().contains(q)
+            catOk && favOk && queryOk
+        }
     }
     val activeStation = stationQueue.firstOrNull { it.id == audioState.currentTrack?.id }
 
@@ -1895,9 +1921,48 @@ private fun LiveRadioStationsScreen(
                 }
             }
         }
-        if (categories.size > 2) {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            OutlinedTextField(
+                value = stationSearchQuery,
+                onValueChange = { stationSearchQuery = it },
+                placeholder = { Text("Search radio stations, city, or genre…") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (stationSearchQuery.isNotBlank()) {
+                        IconButton(onClick = { stationSearchQuery = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear station search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("radio_search_input")
+            )
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = favoritesOnly,
+                        onClick = { favoritesOnly = !favoritesOnly },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (favoritesOnly) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Favorites") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = WarmGold,
+                            selectedLabelColor = ForestGreenDeep
+                        ),
+                        modifier = Modifier.testTag("radio_favorites_chip")
+                    )
+                }
+                if (categories.size > 2) {
                     items(categories) { category ->
                         FilterChip(
                             selected = selectedCategory == category,
@@ -1909,6 +1974,26 @@ private fun LiveRadioStationsScreen(
                             )
                         )
                     }
+                }
+            }
+        }
+        if (visibleStations.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (favoritesOnly) {
+                            "No bookmarked stations yet. Tap the bookmark icon on any station to save it here."
+                        } else {
+                            "No radio stations matched \"$stationSearchQuery\"."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
                 }
             }
         }
@@ -2083,14 +2168,17 @@ private fun LiveRadioStationsScreen(
                             Icon(Icons.Filled.Send, contentDescription = "Send to studio", tint = ForestGreen)
                         }
                     }
-                    if (shoutouts.isEmpty()) {
+                    val visibleShoutouts = remember(shoutouts, blockedUserIds) {
+                        shoutouts.filterNot { it.userId in blockedUserIds }
+                    }
+                    if (visibleShoutouts.isEmpty()) {
                         Text(
                             text = "No live shoutouts yet. Be the first on air!",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        shoutouts.take(8).forEach { item ->
+                        visibleShoutouts.take(8).forEach { item ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surface,
@@ -2100,7 +2188,7 @@ private fun LiveRadioStationsScreen(
                                 Row(
                                     modifier = Modifier.padding(10.dp),
                                     verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -2118,6 +2206,29 @@ private fun LiveRadioStationsScreen(
                                         ) {
                                             Icon(Icons.Filled.Delete, contentDescription = "Delete shoutout", modifier = Modifier.size(18.dp))
                                         }
+                                    } else {
+                                        IconButton(
+                                            onClick = { reportingShoutout = item },
+                                            modifier = Modifier.testTag("shoutout_report_${item.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Flag,
+                                                contentDescription = "Report shoutout",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onBlockUser(item.userId, item.senderName) },
+                                            modifier = Modifier.testTag("shoutout_block_${item.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Block,
+                                                contentDescription = "Block user",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2126,6 +2237,18 @@ private fun LiveRadioStationsScreen(
                 }
             }
         }
+    }
+
+    reportingShoutout?.let { target ->
+        ReportContentDialog(
+            title = "Report Shoutout",
+            previewText = target.message,
+            onDismiss = { reportingShoutout = null },
+            onSubmit = { reason ->
+                onReportShoutout(target.id, target.userId, reason, target.message)
+                reportingShoutout = null
+            }
+        )
     }
 }
 

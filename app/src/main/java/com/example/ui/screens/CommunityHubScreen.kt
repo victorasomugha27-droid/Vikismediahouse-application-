@@ -29,11 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Send
@@ -81,6 +83,7 @@ import com.example.data.EditorialTipQueueItem
 import com.example.data.NewsTipRecord
 import com.example.data.PollVoteTally
 import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.ReportContentDialog
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
@@ -123,9 +126,14 @@ fun CommunityHubScreen(
     onDeleteNewsTip: (tipId: String) -> Unit,
     editorialQueue: List<EditorialTipQueueItem> = emptyList(),
     onUpdateQueueStatus: (tipId: String, newStatus: String) -> Unit = { _, _ -> },
+    currentUserId: String? = null,
+    blockedUserIds: Set<String> = emptySet(),
+    onBlockUser: (userId: String, displayName: String) -> Unit = { _, _ -> },
+    onReportTip: (tipId: String, reportedUserId: String, reason: String, snippet: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
+    var reportingTip by remember { mutableStateOf<EditorialTipQueueItem?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
         TabRow(
@@ -177,17 +185,35 @@ fun CommunityHubScreen(
                 onDeleteNewsTip = onDeleteNewsTip
             )
             else -> EditorialQueueTabContent(
-                queueItems = editorialQueue,
-                onUpdateStatus = onUpdateQueueStatus
+                queueItems = editorialQueue.filterNot { it.userId in blockedUserIds },
+                currentUserId = currentUserId,
+                onUpdateStatus = onUpdateQueueStatus,
+                onBlockUser = onBlockUser,
+                onReportTip = { tip -> reportingTip = tip }
             )
         }
+    }
+
+    reportingTip?.let { target ->
+        ReportContentDialog(
+            title = "Report News Tip",
+            previewText = "${target.headline} — ${target.details}",
+            onDismiss = { reportingTip = null },
+            onSubmit = { reason ->
+                onReportTip(target.id, target.userId, reason, target.headline)
+                reportingTip = null
+            }
+        )
     }
 }
 
 @Composable
 private fun EditorialQueueTabContent(
     queueItems: List<EditorialTipQueueItem>,
-    onUpdateStatus: (tipId: String, newStatus: String) -> Unit
+    currentUserId: String?,
+    onUpdateStatus: (tipId: String, newStatus: String) -> Unit,
+    onBlockUser: (userId: String, displayName: String) -> Unit,
+    onReportTip: (EditorialTipQueueItem) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -289,7 +315,10 @@ private fun EditorialQueueTabContent(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Button(
                                 onClick = { onUpdateStatus(item.id, "APPROVED") },
                                 enabled = item.status != "APPROVED",
@@ -304,6 +333,30 @@ private fun EditorialQueueTabContent(
                                 modifier = Modifier.weight(1f).testTag("queue_reject_${item.id}")
                             ) {
                                 Text("Reject")
+                            }
+                            if (currentUserId == null || item.userId != currentUserId) {
+                                IconButton(
+                                    onClick = { onReportTip(item) },
+                                    modifier = Modifier.testTag("queue_report_${item.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Flag,
+                                        contentDescription = "Report news tip",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onBlockUser(item.userId, item.authorName) },
+                                    modifier = Modifier.testTag("queue_block_${item.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Block,
+                                        contentDescription = "Block submitter",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }

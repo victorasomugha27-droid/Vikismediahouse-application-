@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoneAll
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,6 +94,10 @@ fun NotificationsScreen(
     isSyncingFcm: Boolean = false,
     fcmStatusNote: String? = null,
     onRefreshFcmToken: () -> Unit = {},
+    quietHoursEnabled: Boolean = false,
+    quietStartHour: Int = 22,
+    quietEndHour: Int = 7,
+    onUpdateQuietHours: (enabled: Boolean, startHour: Int, endHour: Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -322,6 +329,100 @@ fun NotificationsScreen(
                             onCheckedChange = {
                                 onUpdatePreferences(profile.prefTvAlerts, profile.prefNewsAlerts, profile.prefRadioAlerts, it, profile.prefSportsAlerts)
                             }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Quiet Hours Card (silences match kickoff & radio show reminders overnight)
+        item(key = "quiet_hours_card") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("quiet_hours_card"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bedtime,
+                                contentDescription = null,
+                                tint = ForestGreen,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Quiet Hours",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Pause kickoff & radio alerts while you rest.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = quietHoursEnabled,
+                            onCheckedChange = { onUpdateQuietHours(it, quietStartHour, quietEndHour) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = WarmGold,
+                                checkedTrackColor = ForestGreen
+                            ),
+                            modifier = Modifier.testTag("quiet_hours_switch")
+                        )
+                    }
+                    if (quietHoursEnabled) {
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            QuietHourStepper(
+                                label = "Starts",
+                                hour24 = quietStartHour,
+                                onDecrement = {
+                                    onUpdateQuietHours(true, (quietStartHour + 23) % 24, quietEndHour)
+                                },
+                                onIncrement = {
+                                    onUpdateQuietHours(true, (quietStartHour + 1) % 24, quietEndHour)
+                                },
+                                tagPrefix = "quiet_start",
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuietHourStepper(
+                                label = "Ends",
+                                hour24 = quietEndHour,
+                                onDecrement = {
+                                    onUpdateQuietHours(true, quietStartHour, (quietEndHour + 23) % 24)
+                                },
+                                onIncrement = {
+                                    onUpdateQuietHours(true, quietStartHour, (quietEndHour + 1) % 24)
+                                },
+                                tagPrefix = "quiet_end",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Text(
+                            text = "Reminders scheduled between ${com.example.utils.ModerationHelper.formatHourLabel(quietStartHour)} and ${com.example.utils.ModerationHelper.formatHourLabel(quietEndHour)} will stay silent.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -586,5 +687,58 @@ private fun PreferenceSwitchRow(
                 checkedTrackColor = ForestGreen
             )
         )
+    }
+}
+
+@Composable
+private fun QuietHourStepper(
+    label: String,
+    hour24: Int,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    tagPrefix: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                IconButton(
+                    onClick = onDecrement,
+                    modifier = Modifier.testTag("${tagPrefix}_dec")
+                ) {
+                    Icon(Icons.Filled.Remove, contentDescription = "Decrease $label hour", modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    text = com.example.utils.ModerationHelper.formatHourLabel(hour24),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                IconButton(
+                    onClick = onIncrement,
+                    modifier = Modifier.testTag("${tagPrefix}_inc")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "Increase $label hour", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
     }
 }

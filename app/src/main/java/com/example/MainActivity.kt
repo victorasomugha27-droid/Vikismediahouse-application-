@@ -96,6 +96,7 @@ import com.example.auth.signOutUser
 import com.example.data.AppThemeMode
 import com.example.data.AudioSource
 import com.example.data.BrandCatalog
+import com.example.data.CartPersistenceStore
 import com.example.data.CommunityFeaturesRepository
 import com.example.data.CommunityRepository
 import com.example.data.DEFAULT_FAVORITE_TOPICS
@@ -112,7 +113,9 @@ import com.example.data.NewsroomClient
 import com.example.data.NewsroomFeedState
 import com.example.data.OfflineBookmarkStore
 import com.example.data.PartnerMarketplaceRepository
+import com.example.data.ReadingHistoryStore
 import com.example.data.ReleasesRepository
+import com.example.data.SafetyAndLeaderboardRepository
 import com.example.data.SportyScheduleState
 import com.example.data.SportyTvRepository
 import com.example.data.SportyTvYouTubeRepository
@@ -259,6 +262,10 @@ class MainActivity : ComponentActivity() {
             val remindedMatchIds by themePrefs.remindedMatchIds.collectAsStateWithLifecycle(initialValue = emptySet())
             val remindedShowIds by themePrefs.remindedShowIds.collectAsStateWithLifecycle(initialValue = emptySet())
             val wifiOnlySync by themePrefs.wifiOnlySync.collectAsStateWithLifecycle(initialValue = true)
+            val quietHoursEnabled by themePrefs.quietHoursEnabled.collectAsStateWithLifecycle(initialValue = false)
+            val quietStartHour by themePrefs.quietStartHour.collectAsStateWithLifecycle(initialValue = 22)
+            val quietEndHour by themePrefs.quietEndHour.collectAsStateWithLifecycle(initialValue = 7)
+            val globalReaderTextScale by themePrefs.readerTextScale.collectAsStateWithLifecycle(initialValue = 1.0f)
             LaunchedEffect(wifiOnlySync) {
                 NewsSyncWorker.schedule(applicationContext, wifiOnly = wifiOnlySync, replaceExisting = true)
             }
@@ -301,6 +308,16 @@ class MainActivity : ComponentActivity() {
                         onSetWifiOnlySync = { enabled ->
                             scope.launch { themePrefs.setWifiOnlySync(enabled) }
                         },
+                        quietHoursEnabled = quietHoursEnabled,
+                        quietStartHour = quietStartHour,
+                        quietEndHour = quietEndHour,
+                        onUpdateQuietHours = { enabled, start, end ->
+                            scope.launch { themePrefs.setQuietHours(enabled, start, end) }
+                        },
+                        globalReaderTextScale = globalReaderTextScale,
+                        onReaderTextScaleChange = { scale ->
+                            scope.launch { themePrefs.setReaderTextScale(scale) }
+                        },
                         onClearLocalPrefs = {
                             scope.launch { themePrefs.clearAllLocalPrefs() }
                         }
@@ -338,6 +355,12 @@ private fun VikisMediaRoot(
     onSetShowReminded: (String, Boolean) -> Unit,
     wifiOnlySync: Boolean,
     onSetWifiOnlySync: (Boolean) -> Unit,
+    quietHoursEnabled: Boolean,
+    quietStartHour: Int,
+    quietEndHour: Int,
+    onUpdateQuietHours: (Boolean, Int, Int) -> Unit,
+    globalReaderTextScale: Float,
+    onReaderTextScaleChange: (Float) -> Unit,
     onClearLocalPrefs: () -> Unit
 ) {
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
@@ -378,6 +401,12 @@ private fun VikisMediaRoot(
                 onSetShowReminded = onSetShowReminded,
                 wifiOnlySync = wifiOnlySync,
                 onSetWifiOnlySync = onSetWifiOnlySync,
+                quietHoursEnabled = quietHoursEnabled,
+                quietStartHour = quietStartHour,
+                quietEndHour = quietEndHour,
+                onUpdateQuietHours = onUpdateQuietHours,
+                globalReaderTextScale = globalReaderTextScale,
+                onReaderTextScaleChange = onReaderTextScaleChange,
                 onClearLocalPrefs = onClearLocalPrefs
             )
         }
@@ -401,6 +430,12 @@ private fun AuthenticatedVikisShell(
     onSetShowReminded: (String, Boolean) -> Unit,
     wifiOnlySync: Boolean,
     onSetWifiOnlySync: (Boolean) -> Unit,
+    quietHoursEnabled: Boolean,
+    quietStartHour: Int,
+    quietEndHour: Int,
+    onUpdateQuietHours: (Boolean, Int, Int) -> Unit,
+    globalReaderTextScale: Float,
+    onReaderTextScaleChange: (Float) -> Unit,
     onClearLocalPrefs: () -> Unit
 ) {
     val context = LocalContext.current
@@ -432,6 +467,9 @@ private fun AuthenticatedVikisShell(
                     offlineBookmarkStore = OfflineBookmarkStore(app),
                     communityRepository = CommunityRepository(db),
                     featuresRepository = CommunityFeaturesRepository(db),
+                    safetyRepository = SafetyAndLeaderboardRepository(db),
+                    cartStore = CartPersistenceStore(app),
+                    readingHistoryStore = ReadingHistoryStore(app),
                     currentUserId = user.uid,
                     initialDisplayName = user.displayName ?: "Viki Member",
                     initialEmail = user.email,
@@ -499,6 +537,10 @@ private fun AuthenticatedVikisShell(
     val orders by viewModel.orders.collectAsStateWithLifecycle()
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
     val activeArticleComments by viewModel.activeArticleComments.collectAsStateWithLifecycle()
+    val blockedUsers by viewModel.blockedUsers.collectAsStateWithLifecycle()
+    val blockedUserIds by viewModel.blockedUserIds.collectAsStateWithLifecycle()
+    val leaderboard by viewModel.leaderboard.collectAsStateWithLifecycle()
+    val readingHistory by viewModel.readingHistory.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isActionLoading by viewModel.isActionLoading.collectAsStateWithLifecycle()
     var showLocalPulseSheet by remember { mutableStateOf(false) }
@@ -978,7 +1020,13 @@ private fun AuthenticatedVikisShell(
                                     },
                                     onDeleteNewsTip = { tipId -> viewModel.deleteNewsTip(tipId) },
                                     editorialQueue = editorialTipQueue,
-                                    onUpdateQueueStatus = { tipId, status -> viewModel.updateEditorialTipStatus(tipId, status) }
+                                    onUpdateQueueStatus = { tipId, status -> viewModel.updateEditorialTipStatus(tipId, status) },
+                                    currentUserId = user.uid,
+                                    blockedUserIds = blockedUserIds,
+                                    onBlockUser = { uid, name -> viewModel.blockUser(uid, name) },
+                                    onReportTip = { tipId, reportedUid, reason, snippet ->
+                                        viewModel.reportContent("EDITORIAL_TIP", tipId, reportedUid, reason, snippet)
+                                    }
                                 )
                             }
                             composable(AppRoutes.OFFLINE_LIBRARY) {
@@ -1146,7 +1194,9 @@ private fun AuthenticatedVikisShell(
                                     onDismissMatchPrediction = { viewModel.clearMatchPrediction() },
                                     onSubmitMatchPrediction = { matchId, pick ->
                                         viewModel.submitMatchPrediction(matchId, pick)
-                                    }
+                                    },
+                                    leaderboard = leaderboard,
+                                    currentUserId = user.uid
                                 )
                             }
                             composable(AppRoutes.TV) {
@@ -1248,7 +1298,12 @@ private fun AuthenticatedVikisShell(
                                     radioShoutouts = radioShoutouts,
                                     currentUserId = user.uid,
                                     onSubmitShoutout = { type, station, msg -> viewModel.submitRadioShoutout(type, station, msg) },
-                                    onDeleteShoutout = { viewModel.deleteRadioShoutout(it) }
+                                    onDeleteShoutout = { viewModel.deleteRadioShoutout(it) },
+                                    blockedUserIds = blockedUserIds,
+                                    onBlockUser = { uid, name -> viewModel.blockUser(uid, name) },
+                                    onReportShoutout = { sid, reportedUid, reason, snippet ->
+                                        viewModel.reportContent("SHOUTOUT", sid, reportedUid, reason, snippet)
+                                    }
                                 )
                             }
                             composable(AppRoutes.AUDIO_RADIO) {
@@ -1306,7 +1361,12 @@ private fun AuthenticatedVikisShell(
                                     radioShoutouts = radioShoutouts,
                                     currentUserId = user.uid,
                                     onSubmitShoutout = { type, station, msg -> viewModel.submitRadioShoutout(type, station, msg) },
-                                    onDeleteShoutout = { viewModel.deleteRadioShoutout(it) }
+                                    onDeleteShoutout = { viewModel.deleteRadioShoutout(it) },
+                                    blockedUserIds = blockedUserIds,
+                                    onBlockUser = { uid, name -> viewModel.blockUser(uid, name) },
+                                    onReportShoutout = { sid, reportedUid, reason, snippet ->
+                                        viewModel.reportContent("SHOUTOUT", sid, reportedUid, reason, snippet)
+                                    }
                                 )
                             }
                             composable(AppRoutes.NEWS) {
@@ -1337,7 +1397,17 @@ private fun AuthenticatedVikisShell(
                                     onLoadArticleComments = { viewModel.loadArticleComments(it) },
                                     onClearArticleComments = { viewModel.clearArticleComments() },
                                     onPostArticleComment = { articleId, body -> viewModel.postArticleComment(articleId, body) },
-                                    onDeleteArticleComment = { articleId, commentId -> viewModel.deleteArticleComment(articleId, commentId) }
+                                    onDeleteArticleComment = { articleId, commentId -> viewModel.deleteArticleComment(articleId, commentId) },
+                                    blockedUserIds = blockedUserIds,
+                                    onBlockUser = { uid, name -> viewModel.blockUser(uid, name) },
+                                    onReportComment = { cid, reportedUid, reason, snippet ->
+                                        viewModel.reportContent("COMMENT", cid, reportedUid, reason, snippet)
+                                    },
+                                    readingHistory = readingHistory,
+                                    onRecordArticleRead = { art -> viewModel.recordArticleRead(art) },
+                                    onClearReadingHistory = { viewModel.clearReadingHistory() },
+                                    globalReaderTextScale = globalReaderTextScale,
+                                    onReaderTextScaleChange = onReaderTextScaleChange
                                 )
                             }
                             composable(AppRoutes.MOVIES) {
@@ -1409,7 +1479,11 @@ private fun AuthenticatedVikisShell(
                                     fcmSyncedTopics = fcmSyncedTopics,
                                     isSyncingFcm = isSyncingFcm,
                                     fcmStatusNote = fcmStatusNote,
-                                    onRefreshFcmToken = { viewModel.syncFcmState(context, forceRefreshToken = true) }
+                                    onRefreshFcmToken = { viewModel.syncFcmState(context, forceRefreshToken = true) },
+                                    quietHoursEnabled = quietHoursEnabled,
+                                    quietStartHour = quietStartHour,
+                                    quietEndHour = quietEndHour,
+                                    onUpdateQuietHours = onUpdateQuietHours
                                 )
                             }
                             composable(AppRoutes.ACCOUNT) {
@@ -1472,7 +1546,13 @@ private fun AuthenticatedVikisShell(
                                                 signOutUser(credentialManager, scope)
                                             }
                                         )
-                                    }
+                                    },
+                                    blockedUsers = blockedUsers,
+                                    onUnblockUser = { uid -> viewModel.unblockUser(uid) },
+                                    globalReaderTextScale = globalReaderTextScale,
+                                    onReaderTextScaleChange = onReaderTextScaleChange,
+                                    readingHistoryCount = readingHistory.size,
+                                    onClearReadingHistory = { viewModel.clearReadingHistory() }
                                 )
                             }
                             composable(AppRoutes.MORE) {

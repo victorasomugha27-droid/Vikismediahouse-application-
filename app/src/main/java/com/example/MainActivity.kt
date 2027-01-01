@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -137,6 +138,7 @@ import com.example.ui.theme.IvoryBright
 import com.example.ui.theme.VikisMediaTheme
 import com.example.ui.theme.WarmGold
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -196,6 +198,25 @@ class MainActivity : ComponentActivity() {
         // Configure Firebase App Check with launch intent before any UI, ViewModel, or Firebase call.
         configureAppCheck(this, intent)
         enableEdgeToEdge()
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            setContent {
+                MaterialTheme {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("App setup incomplete")
+                            Text(
+                                "Firebase configuration is missing. Rebuild the APK with the correct google-services.json file."
+                            )
+                        }
+                    }
+                }
+            }
+            return
+        }
         NewsSyncWorker.schedule(applicationContext)
         intent?.data?.takeIf { it.scheme == "vikismedia" && it.host == "spotify-callback" }?.let {
             spotifyCallbackFlow.value = it

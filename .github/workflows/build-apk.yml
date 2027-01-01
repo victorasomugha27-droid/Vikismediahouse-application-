@@ -26,7 +26,14 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37"
+
+      - name: Verify Firebase configuration
+        run: |
+          if [ ! -s app/google-services.json ]; then
+            echo "::error::app/google-services.json is required to build a working APK."
+            exit 1
+          fi
 
       - name: Create debug keystore
         run: |
